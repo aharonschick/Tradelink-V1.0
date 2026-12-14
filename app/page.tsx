@@ -1,93 +1,223 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { DEMO_JOBS, DEMO_WORKERS } from "@/lib/demoData";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 export default function HomePage() {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedTrade, setSelectedTrade] = useState("All");
+
+  const trades = ["All", "Plumbing", "Electrical", "Carpentry", "HVAC", "General Repair"];
+
+  const filteredJobs = DEMO_JOBS.filter((job) => {
+    const matchesTrade =
+      selectedTrade === "All" ||
+      job.trade.toLowerCase().includes(selectedTrade.toLowerCase());
+    const matchesQuery =
+      !searchQuery.trim() ||
+      job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      job.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      job.trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      job.service_area.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesTrade && matchesQuery;
+  });
+
+  const filteredWorkers = DEMO_WORKERS.filter((worker) => {
+    const matchesTrade =
+      selectedTrade === "All" ||
+      worker.trade.toLowerCase().includes(selectedTrade.toLowerCase());
+    const matchesQuery =
+      !searchQuery.trim() ||
+      worker.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      worker.trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      worker.service_area.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      worker.bio.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesTrade && matchesQuery;
+  });
+
   return (
-    <div className="max-w-6xl mx-auto px-4 py-12 space-y-16">
+    <div className="max-w-6xl mx-auto px-4 py-10 space-y-14">
       {!isSupabaseConfigured && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-xl text-sm">
+        <div className="bg-blue-50 border border-blue-200 text-[#0B1F44] px-4 py-3 rounded-xl text-sm">
           <strong>Preview Mode:</strong> Showing sample listings and verified workers. Connect{" "}
-          <code className="bg-amber-100 px-1 rounded">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-          <code className="bg-amber-100 px-1 rounded">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> in Vercel to enable live accounts, jobs, and messaging.
+          <code className="bg-blue-100 px-1.5 py-0.5 rounded text-blue-900">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
+          <code className="bg-blue-100 px-1.5 py-0.5 rounded text-blue-900">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> in Vercel to enable live accounts, jobs, and messaging.
         </div>
       )}
 
-      <section className="text-center max-w-3xl mx-auto space-y-6">
-        <span className="inline-block bg-amber-100 text-amber-800 text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full">
-          Homeowner &amp; Skilled Trade Marketplace
+      {/* Hero Section with Search Bar */}
+      <section className="bg-gradient-to-b from-white to-slate-100 border border-slate-300 rounded-3xl px-6 py-12 sm:py-16 text-center shadow-sm space-y-6">
+        <span className="inline-block bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold uppercase tracking-wider px-3.5 py-1.5 rounded-full">
+          Verified Local Trade Marketplace
         </span>
-        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900">
+
+        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#0B1F44] max-w-3xl mx-auto">
           Hire verified local tradespeople on your terms.
         </h1>
-        <p className="text-lg text-slate-600">
-          Post a repair job with help from Bob (our repair-scope assistant), choose a verified pro directly, auto-match by experience or hourly rate, or invite competitive bids.
+
+        <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto">
+          Describe your repair with help from Bob (our repair-scope assistant), auto-match by experience or hourly rate, or invite competitive bids.
         </p>
-        <div className="flex flex-wrap justify-center gap-4 pt-2">
+
+        {/* Interactive Search Bar */}
+        <div className="max-w-2xl mx-auto pt-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center bg-white border border-slate-300 rounded-2xl p-1.5 shadow-sm focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition">
+            <div className="flex items-center flex-1 px-3 py-2">
+              <svg
+                className="w-5 h-5 text-slate-400 mr-2.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+                />
+              </svg>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search plumbing, electrical, leaky faucet, or area..."
+                className="w-full text-sm text-[#0B1F44] placeholder-slate-400 focus:outline-none bg-transparent"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="text-xs text-slate-400 hover:text-slate-600 px-2"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <Link
+              href="/jobs/new"
+              className="bg-[#0B1F44] text-white font-semibold text-sm px-6 py-3 rounded-xl hover:bg-blue-800 transition text-center shrink-0 shadow-sm"
+            >
+              Find Help
+            </Link>
+          </div>
+
+          {/* Quick Trade Filter Pills */}
+          <div className="flex flex-wrap justify-center gap-2 mt-4">
+            {trades.map((trade) => (
+              <button
+                key={trade}
+                type="button"
+                onClick={() => setSelectedTrade(trade)}
+                className={`text-xs font-medium px-3 py-1.5 rounded-full border transition ${
+                  selectedTrade === trade
+                    ? "bg-blue-700 text-white border-blue-700 shadow-sm"
+                    : "bg-white text-slate-600 border-slate-300 hover:border-blue-400 hover:text-[#0B1F44]"
+                }`}
+              >
+                {trade}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Secondary Action Link */}
+        <div className="pt-1">
           <Link
-            href="/jobs/new"
-            className="bg-amber-600 text-white font-semibold px-6 py-3 rounded-xl hover:bg-amber-700 transition"
+            href="/login"
+            className="text-sm font-semibold text-blue-700 hover:text-[#0B1F44] transition"
           >
-            Post a Repair Job
-          </Link>
-          <Link
-            href="/workers"
-            className="bg-white border border-slate-300 text-slate-800 font-semibold px-6 py-3 rounded-xl hover:bg-slate-50 transition"
-          >
-            Browse Verified Workers
+            Are you a skilled tradesperson? Create an Account &rarr;
           </Link>
         </div>
       </section>
 
+      {/* Open Repair Requests */}
       <section className="space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-slate-900">Open Repair Requests</h2>
-          <Link href="/jobs/new" className="text-sm font-semibold text-amber-700 hover:underline">
-            + New Request
+          <div>
+            <h2 className="text-2xl font-bold text-[#0B1F44]">Open Repair Requests</h2>
+            <p className="text-sm text-slate-500">Recent homeowner jobs looking for local pros</p>
+          </div>
+          <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
+            + Find Help
           </Link>
         </div>
-        <div className="grid md:grid-cols-2 gap-6">
-          {DEMO_JOBS.map((job) => (
-            <div key={job.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-3">
-              <div className="flex items-center justify-between text-xs font-medium">
-                <span className="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md">{job.trade}</span>
-                <span className="text-slate-500">Area: {job.service_area}</span>
+
+        {filteredJobs.length === 0 ? (
+          <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">
+            No open repair requests match &ldquo;{searchQuery}&rdquo;. Try clearing your filter or{" "}
+            <Link href="/jobs/new" className="text-blue-700 font-semibold hover:underline">
+              post a new request
+            </Link>
+            .
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-6">
+            {filteredJobs.map((job) => (
+              <div
+                key={job.id}
+                className="bg-white border border-slate-300 hover:border-blue-400 rounded-2xl p-6 shadow-sm transition space-y-3"
+              >
+                <div className="flex items-center justify-between text-xs font-medium">
+                  <span className="bg-slate-100 border border-slate-200 text-[#0B1F44] font-semibold px-2.5 py-1 rounded-md">
+                    {job.trade}
+                  </span>
+                  <span className="text-slate-500">Area: {job.service_area}</span>
+                </div>
+                <h3 className="text-lg font-bold text-[#0B1F44]">{job.title}</h3>
+                <p className="text-sm text-slate-600">{job.description}</p>
+                <div className="pt-3 flex items-center justify-between text-xs text-slate-500 border-t border-slate-200">
+                  <span className="capitalize">Mode: {job.match_mode.replace("_", " ")}</span>
+                  <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-semibold uppercase">
+                    {job.status}
+                  </span>
+                </div>
               </div>
-              <h3 className="text-lg font-bold text-slate-900">{job.title}</h3>
-              <p className="text-sm text-slate-600">{job.description}</p>
-              <div className="pt-2 flex items-center justify-between text-xs text-slate-500 border-t border-slate-100">
-                <span>Mode: {job.match_mode.replace("_", " ")}</span>
-                <span className="text-emerald-700 font-semibold uppercase">{job.status}</span>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
+      {/* Featured Verified Workers */}
       <section className="space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-slate-900">Featured Verified Workers</h2>
-          <Link href="/workers" className="text-sm font-semibold text-amber-700 hover:underline">
-            View Full Directory &rarr;
+          <div>
+            <h2 className="text-2xl font-bold text-[#0B1F44]">Featured Verified Pros</h2>
+            <p className="text-sm text-slate-500">Background-reviewed local specialists ready to help</p>
+          </div>
+          <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
+            Match with a Pro &rarr;
           </Link>
         </div>
-        <div className="grid md:grid-cols-3 gap-6">
-          {DEMO_WORKERS.map((worker) => (
-            <div key={worker.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full">
-                  Verified {worker.trade}
-                </span>
-                <span className="text-sm font-bold text-slate-900">${worker.hourly_rate}/hr</span>
+
+        {filteredWorkers.length === 0 ? (
+          <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">
+            No verified pros match your current search filter.
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-3 gap-6">
+            {filteredWorkers.map((worker) => (
+              <div
+                key={worker.id}
+                className="bg-white border border-slate-300 hover:border-blue-400 rounded-2xl p-6 shadow-sm transition space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold bg-blue-50 border border-blue-200 text-blue-800 px-2.5 py-1 rounded-full">
+                    Verified {worker.trade}
+                  </span>
+                  <span className="text-sm font-bold text-[#0B1F44]">${worker.hourly_rate}/hr</span>
+                </div>
+                <h3 className="text-lg font-bold text-[#0B1F44]">{worker.full_name}</h3>
+                <p className="text-xs text-slate-500">
+                  {worker.years_experience} yrs exp &bull; {worker.service_area}
+                </p>
+                <p className="text-sm text-slate-600">{worker.bio}</p>
               </div>
-              <h3 className="text-lg font-bold text-slate-900">{worker.full_name}</h3>
-              <p className="text-xs text-slate-500">
-                {worker.years_experience} yrs exp &bull; {worker.service_area}
-              </p>
-              <p className="text-sm text-slate-600">{worker.bio}</p>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );
