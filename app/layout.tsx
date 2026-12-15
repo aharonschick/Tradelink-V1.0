@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -18,7 +19,48 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [displayName, setDisplayName] = useState<string | null>(null);
   const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    const extractName = (user: { email?: string; user_metadata?: { full_name?: string } } | null) => {
+      if (!user) {
+        setDisplayName(null);
+        return;
+      }
+      const savedName = user.user_metadata?.full_name?.trim();
+      if (savedName) {
+        setDisplayName(savedName);
+      } else if (user.email) {
+        setDisplayName(user.email.split("@")[0]);
+      } else {
+        setDisplayName("Member");
+      }
+    };
+
+    supabase.auth.getUser().then(({ data }) => extractName(data.user));
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      extractName(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  async function handleSignOut() {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setDisplayName(null);
+    setMobileMenuOpen(false);
+    router.push("/");
+    router.refresh();
+  }
 
   const navLinkClass = (path: string) =>
     `transition px-3.5 py-2 rounded-lg ${
@@ -55,12 +97,31 @@ export default function RootLayout({
               <Link href="/dashboard" className={navLinkClass("/dashboard")}>
                 Dashboard
               </Link>
-              <Link
-                href="/login"
-                className="ml-2 bg-[#0B1F44] text-white px-5 py-2.5 rounded-lg hover:bg-blue-800 transition shadow-sm font-semibold"
-              >
-                Create an Account
-              </Link>
+
+              {displayName ? (
+                <div className="ml-2 flex items-center gap-3">
+                  <Link
+                    href="/dashboard"
+                    className="bg-blue-50 border border-blue-200 text-[#0B1F44] px-3.5 py-2 rounded-lg font-semibold hover:bg-blue-100 transition"
+                  >
+                    Hi, {displayName}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="text-slate-600 hover:text-red-700 px-2.5 py-2 rounded-lg text-xs font-semibold transition"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              ) : (
+                <Link
+                  href="/login"
+                  className="ml-2 bg-[#0B1F44] text-white px-5 py-2.5 rounded-lg hover:bg-blue-800 transition shadow-sm font-semibold"
+                >
+                  Create an Account
+                </Link>
+              )}
             </nav>
 
             {/* Mobile Menu Button */}
@@ -99,13 +160,26 @@ export default function RootLayout({
               >
                 Dashboard
               </Link>
-              <Link
-                href="/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block w-full text-center bg-[#0B1F44] text-white px-4 py-2.5 rounded-lg hover:bg-blue-800 font-semibold"
-              >
-                Create an Account
-              </Link>
+              {displayName ? (
+                <div className="pt-2 border-t border-slate-300 space-y-2">
+                  <p className="px-3 text-sm font-bold text-[#0B1F44]">Signed in as {displayName}</p>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="block w-full text-center bg-white border border-slate-300 text-red-700 px-4 py-2 rounded-lg font-semibold"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block w-full text-center bg-[#0B1F44] text-white px-4 py-2.5 rounded-lg hover:bg-blue-800 font-semibold"
+                >
+                  Create an Account
+                </Link>
+              )}
             </div>
           )}
         </header>
@@ -131,9 +205,11 @@ export default function RootLayout({
               <Link href="/dashboard" className="hover:text-[#0B1F44] transition">
                 Dashboard
               </Link>
-              <Link href="/login" className="hover:text-[#0B1F44] transition">
-                Create an Account
-              </Link>
+              {!displayName && (
+                <Link href="/login" className="hover:text-[#0B1F44] transition">
+                  Create an Account
+                </Link>
+              )}
             </div>
           </div>
         </footer>
