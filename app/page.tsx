@@ -299,7 +299,7 @@ export default function HomePage() {
         </h1>
 
         <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto">
-          Describe your issue with Bob to better understand what needs fixing.
+          Have a chat with Bob to help us understand what needs fixing.
         </p>
 
         {/* Search Bar with Walking Bob */}
