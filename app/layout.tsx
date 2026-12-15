@@ -38,12 +38,12 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen flex flex-col bg-[#F3F2EE] text-[#0B1F44] antialiased">
         <header className="bg-[#F3F2EE]/95 backdrop-blur border-b border-slate-300/80 sticky top-0 z-20">
-          <div className="max-w-6xl mx-auto px-4 h-28 flex items-center justify-between">
+          <div className="max-w-6xl mx-auto px-4 h-24 flex items-center justify-between">
             <Link href="/" className="flex items-center focus:outline-none py-1">
               <img
                 src="/logo.png"
                 alt="tradelink"
-                className="h-24 w-auto object-contain"
+                className="h-16 w-auto object-contain mix-blend-multiply"
               />
             </Link>
 
@@ -118,7 +118,7 @@ export default function RootLayout({
               <img
                 src="/logo.png"
                 alt="tradelink"
-                className="h-14 w-auto object-contain"
+                className="h-11 w-auto object-contain mix-blend-multiply"
               />
               <p className="text-xs text-slate-600">
                 Verified local trades &bull; General service areas only for your privacy
