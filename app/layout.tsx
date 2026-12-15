@@ -23,8 +23,8 @@ export default function RootLayout({
   const navLinkClass = (path: string) =>
     `transition px-3.5 py-2 rounded-lg ${
       pathname === path
-        ? "bg-blue-50 text-[#0B1F44] font-semibold"
-        : "text-slate-600 hover:text-[#0B1F44] hover:bg-slate-100"
+        ? "bg-blue-100/80 text-[#0B1F44] font-semibold"
+        : "text-slate-700 hover:text-[#0B1F44] hover:bg-black/5"
     }`;
 
   return (
@@ -36,14 +36,14 @@ export default function RootLayout({
           content="Connect with verified local tradespeople, auto-match by experience or rate, or invite competitive bids."
         />
       </head>
-      <body className="min-h-screen flex flex-col bg-slate-100 text-slate-900 antialiased">
-        <header className="bg-white border-b border-slate-300 sticky top-0 z-20 shadow-sm">
-          <div className="max-w-6xl mx-auto px-4 h-20 flex items-center justify-between">
-            <Link href="/" className="flex items-center focus:outline-none">
+      <body className="min-h-screen flex flex-col bg-[#F3F2EE] text-[#0B1F44] antialiased">
+        <header className="bg-[#F3F2EE]/95 backdrop-blur border-b border-slate-300/80 sticky top-0 z-20">
+          <div className="max-w-6xl mx-auto px-4 h-28 flex items-center justify-between">
+            <Link href="/" className="flex items-center focus:outline-none py-1">
               <img
                 src="/logo.png"
                 alt="tradelink"
-                className="h-14 w-auto object-contain mix-blend-multiply"
+                className="h-24 w-auto object-contain"
               />
             </Link>
 
@@ -57,7 +57,7 @@ export default function RootLayout({
               </Link>
               <Link
                 href="/login"
-                className="ml-2 bg-[#0B1F44] text-white px-4 py-2.5 rounded-lg hover:bg-blue-800 transition shadow-sm font-semibold"
+                className="ml-2 bg-[#0B1F44] text-white px-5 py-2.5 rounded-lg hover:bg-blue-800 transition shadow-sm font-semibold"
               >
                 Create an Account
               </Link>
@@ -67,7 +67,7 @@ export default function RootLayout({
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 rounded-lg text-[#0B1F44] hover:bg-slate-100 border border-slate-300"
+              className="md:hidden p-2 rounded-lg text-[#0B1F44] hover:bg-black/5 border border-slate-300"
               aria-label="Toggle navigation menu"
             >
               {mobileMenuOpen ? (
@@ -84,18 +84,18 @@ export default function RootLayout({
 
           {/* Mobile Dropdown Navigation */}
           {mobileMenuOpen && (
-            <div className="md:hidden bg-white border-t border-slate-200 px-4 py-3 space-y-2 shadow-md">
+            <div className="md:hidden bg-[#F3F2EE] border-t border-slate-300 px-4 py-3 space-y-2 shadow-md">
               <Link
                 href="/jobs/new"
                 onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-blue-50 hover:text-[#0B1F44] font-medium"
+                className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
               >
                 Find Help
               </Link>
               <Link
                 href="/dashboard"
                 onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-blue-50 hover:text-[#0B1F44] font-medium"
+                className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
               >
                 Dashboard
               </Link>
@@ -112,19 +112,19 @@ export default function RootLayout({
 
         <main className="flex-1">{children}</main>
 
-        <footer className="bg-slate-100 border-t border-slate-300 text-slate-600 text-sm">
+        <footer className="bg-[#ECEAE4] border-t border-slate-300 text-slate-600 text-sm">
           <div className="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <img
                 src="/logo.png"
                 alt="tradelink"
-                className="h-10 w-auto object-contain mix-blend-multiply"
+                className="h-14 w-auto object-contain"
               />
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-600">
                 Verified local trades &bull; General service areas only for your privacy
               </p>
             </div>
-            <div className="flex items-center gap-6 text-xs font-medium text-slate-600">
+            <div className="flex items-center gap-6 text-xs font-medium text-slate-700">
               <Link href="/jobs/new" className="hover:text-[#0B1F44] transition">
                 Find Help
               </Link>
