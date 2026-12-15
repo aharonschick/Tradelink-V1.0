@@ -295,11 +295,11 @@ export default function HomePage() {
       {/* Hero Section */}
       <section className="bg-gradient-to-b from-white to-slate-100 border border-slate-300 rounded-3xl px-6 py-12 sm:py-16 text-center shadow-sm space-y-6">
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#0B1F44] max-w-3xl mx-auto">
-          Hire local tradespeople on your terms.
+          Hire local tradespeople the easy way.
         </h1>
 
         <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto">
-          Have a chat with Bob to help us understand what needs fixing.
+          TradeLink helps you find the perfect person for any job, with the ability to message, track, and pay all on one platform.
         </p>
 
         {/* Search Bar with Walking Bob */}
