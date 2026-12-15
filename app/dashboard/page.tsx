@@ -16,68 +16,68 @@ interface JobItem {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
   const [displayName, setDisplayName] = useState<string>("");
+  const [jobsLoading, setJobsLoading] = useState(true);
   const [jobs, setJobs] = useState<JobItem[]>([]);
 
   useEffect(() => {
+    let isMounted = true;
+
     async function loadDashboard() {
       if (!isSupabaseConfigured || !supabase) {
         setDisplayName("Friend");
-        setLoading(false);
+        setJobsLoading(false);
         return;
       }
 
+      // Read local session instantly (0ms network wait)
       const {
-        data: { user },
-      } = await supabase.auth.getUser();
+        data: { session },
+      } = await supabase.auth.getSession();
 
-      if (!user) {
+      if (!session?.user) {
         router.push("/login");
         return;
       }
 
+      const user = session.user;
       const savedName = user.user_metadata?.full_name?.trim();
       const fallbackName = savedName || (user.email ? user.email.split("@")[0] : "there");
-      setDisplayName(fallbackName);
+      if (isMounted) setDisplayName(fallbackName);
 
+      // Fetch only the 20 most recent jobs for fast response
       const { data: jobData } = await supabase
         .from("jobs")
         .select("id, title, trade, service_area, status, created_at")
         .eq("homeowner_id", user.id)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(20);
 
-      if (jobData) {
-        setJobs(jobData);
+      if (isMounted) {
+        if (jobData) setJobs(jobData);
+        setJobsLoading(false);
       }
-
-      setLoading(false);
     }
 
     loadDashboard();
+    return () => {
+      isMounted = false;
+    };
   }, [router]);
-
-  if (loading) {
-    return (
-      <div className="max-w-5xl mx-auto px-4 py-16 text-center text-slate-600 text-sm">
-        Loading your dashboard...
-      </div>
-    );
-  }
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
-      {/* Personal Greeting Banner */}
+      {/* Instant Personal Greeting Banner */}
       <section className="bg-gradient-to-r from-[#0B1F44] to-blue-800 text-white rounded-3xl p-8 shadow-sm space-y-1.5">
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-          Hi, {displayName}, how can I help you?
+          {displayName ? `Hi, ${displayName}, how can I help you?` : "Welcome back, how can I help you?"}
         </h1>
         <p className="text-blue-100 text-sm">
           Manage your repair requests, chat with pros, and track your active jobs all in one place.
         </p>
       </section>
 
-      {/* Quick Action Cards */}
+      {/* Instant Quick Action Cards */}
       <section className="grid sm:grid-cols-2 gap-5">
         <Link
           href="/jobs/new"
@@ -114,7 +114,7 @@ export default function DashboardPage() {
         </Link>
       </section>
 
-      {/* Your Active Jobs */}
+      {/* Your Active Jobs with Non-Blocking Skeleton */}
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#0B1F44]">Your Repair Requests</h2>
@@ -123,7 +123,12 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        {jobs.length === 0 ? (
+        {jobsLoading ? (
+          <div className="space-y-3 animate-pulse">
+            <div className="h-14 bg-slate-100 rounded-xl" />
+            <div className="h-14 bg-slate-100 rounded-xl" />
+          </div>
+        ) : jobs.length === 0 ? (
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center space-y-3">
             <p className="text-sm text-slate-600">
               You haven&apos;t posted any repair requests yet.
