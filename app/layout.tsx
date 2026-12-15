@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Plus_Jakarta_Sans } from "next/font/google";
@@ -19,7 +19,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -39,11 +41,22 @@ export default function RootLayout({
     return () => subscription.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   async function handleSignOut() {
     if (supabase) {
       await supabase.auth.signOut();
     }
     setIsLoggedIn(false);
+    setAccountMenuOpen(false);
     setMobileMenuOpen(false);
     router.push("/");
     router.refresh();
@@ -86,20 +99,56 @@ export default function RootLayout({
               </Link>
 
               {isLoggedIn ? (
-                <div className="ml-2 flex items-center gap-2">
-                  <Link
-                    href="/dashboard"
-                    className="bg-[#0B1F44] text-white px-5 py-2.5 rounded-lg hover:bg-blue-800 transition shadow-sm font-semibold"
-                  >
-                    My Account
-                  </Link>
+                <div className="relative ml-2" ref={dropdownRef}>
                   <button
                     type="button"
-                    onClick={handleSignOut}
-                    className="text-slate-600 hover:text-red-700 px-2.5 py-2 rounded-lg text-xs font-semibold transition"
+                    onClick={() => setAccountMenuOpen(!accountMenuOpen)}
+                    className="bg-[#0B1F44] text-white px-5 py-2.5 rounded-lg hover:bg-blue-800 transition shadow-sm font-semibold inline-flex items-center gap-2"
                   >
-                    Sign Out
+                    <span>My Account</span>
+                    <svg
+                      className={`w-4 h-4 transition-transform ${accountMenuOpen ? "rotate-180" : ""}`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
                   </button>
+
+                  {accountMenuOpen && (
+                    <div className="absolute right-0 mt-2 w-48 bg-white border border-slate-300 rounded-2xl shadow-lg py-1.5 z-30 text-sm">
+                      <Link
+                        href="/profile"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block px-4 py-2.5 text-[#0B1F44] hover:bg-blue-50 font-medium transition"
+                      >
+                        Profile
+                      </Link>
+                      <Link
+                        href="/settings"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block px-4 py-2.5 text-[#0B1F44] hover:bg-blue-50 font-medium transition"
+                      >
+                        Settings
+                      </Link>
+                      <Link
+                        href="/contact"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="block px-4 py-2.5 text-[#0B1F44] hover:bg-blue-50 font-medium transition"
+                      >
+                        Contact Us
+                      </Link>
+                      <div className="my-1 border-t border-slate-200" />
+                      <button
+                        type="button"
+                        onClick={handleSignOut}
+                        className="w-full text-left px-4 py-2.5 text-red-700 hover:bg-red-50 font-semibold transition"
+                      >
+                        Sign Out
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <Link
@@ -132,7 +181,7 @@ export default function RootLayout({
 
           {/* Mobile Dropdown Navigation */}
           {mobileMenuOpen && (
-            <div className="md:hidden bg-[#F3F2EE] border-t border-slate-300 px-4 py-3 space-y-2 shadow-md">
+            <div className="md:hidden bg-[#F3F2EE] border-t border-slate-300 px-4 py-3 space-y-1.5 shadow-md">
               <Link
                 href="/jobs/new"
                 onClick={() => setMobileMenuOpen(false)}
@@ -148,18 +197,35 @@ export default function RootLayout({
                 Dashboard
               </Link>
               {isLoggedIn ? (
-                <div className="space-y-2 pt-1">
-                  <Link
-                    href="/dashboard"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="block w-full text-center bg-[#0B1F44] text-white px-4 py-2.5 rounded-lg hover:bg-blue-800 font-semibold"
-                  >
+                <div className="pt-2 mt-2 border-t border-slate-300 space-y-1">
+                  <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-500">
                     My Account
+                  </p>
+                  <Link
+                    href="/profile"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-[#0B1F44] hover:bg-black/5 font-medium"
+                  >
+                    Profile
+                  </Link>
+                  <Link
+                    href="/settings"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-[#0B1F44] hover:bg-black/5 font-medium"
+                  >
+                    Settings
+                  </Link>
+                  <Link
+                    href="/contact"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-[#0B1F44] hover:bg-black/5 font-medium"
+                  >
+                    Contact Us
                   </Link>
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="block w-full text-center bg-white border border-slate-300 text-red-700 px-4 py-2 rounded-lg font-semibold"
+                    className="block w-full text-left px-3 py-2 rounded-lg text-red-700 hover:bg-red-50 font-semibold"
                   >
                     Sign Out
                   </button>
@@ -168,7 +234,7 @@ export default function RootLayout({
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="block w-full text-center bg-[#0B1F44] text-white px-4 py-2.5 rounded-lg hover:bg-blue-800 font-semibold"
+                  className="block w-full text-center bg-[#0B1F44] text-white px-4 py-2.5 rounded-lg hover:bg-blue-800 font-semibold mt-2"
                 >
                   Create an Account
                 </Link>
@@ -198,8 +264,8 @@ export default function RootLayout({
               <Link href="/dashboard" className="hover:text-[#0B1F44] transition">
                 Dashboard
               </Link>
-              <Link href={isLoggedIn ? "/dashboard" : "/login"} className="hover:text-[#0B1F44] transition">
-                {isLoggedIn ? "My Account" : "Create an Account"}
+              <Link href="/contact" className="hover:text-[#0B1F44] transition">
+                Contact Us
               </Link>
             </div>
           </div>
