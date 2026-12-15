@@ -19,34 +19,21 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [displayName, setDisplayName] = useState<string | null>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
 
-    const extractName = (user: { email?: string; user_metadata?: { full_name?: string } } | null) => {
-      if (!user) {
-        setDisplayName(null);
-        return;
-      }
-      const savedName = user.user_metadata?.full_name?.trim();
-      if (savedName) {
-        setDisplayName(savedName);
-      } else if (user.email) {
-        setDisplayName(user.email.split("@")[0]);
-      } else {
-        setDisplayName("Member");
-      }
-    };
-
-    supabase.auth.getUser().then(({ data }) => extractName(data.user));
+    supabase.auth.getUser().then(({ data }) => {
+      setIsLoggedIn(!!data.user);
+    });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      extractName(session?.user ?? null);
+      setIsLoggedIn(!!session?.user);
     });
 
     return () => subscription.unsubscribe();
@@ -56,7 +43,7 @@ export default function RootLayout({
     if (supabase) {
       await supabase.auth.signOut();
     }
-    setDisplayName(null);
+    setIsLoggedIn(false);
     setMobileMenuOpen(false);
     router.push("/");
     router.refresh();
@@ -98,13 +85,13 @@ export default function RootLayout({
                 Dashboard
               </Link>
 
-              {displayName ? (
-                <div className="ml-2 flex items-center gap-3">
+              {isLoggedIn ? (
+                <div className="ml-2 flex items-center gap-2">
                   <Link
                     href="/dashboard"
-                    className="bg-blue-50 border border-blue-200 text-[#0B1F44] px-3.5 py-2 rounded-lg font-semibold hover:bg-blue-100 transition"
+                    className="bg-[#0B1F44] text-white px-5 py-2.5 rounded-lg hover:bg-blue-800 transition shadow-sm font-semibold"
                   >
-                    Hi, {displayName}
+                    My Account
                   </Link>
                   <button
                     type="button"
@@ -160,9 +147,15 @@ export default function RootLayout({
               >
                 Dashboard
               </Link>
-              {displayName ? (
-                <div className="pt-2 border-t border-slate-300 space-y-2">
-                  <p className="px-3 text-sm font-bold text-[#0B1F44]">Signed in as {displayName}</p>
+              {isLoggedIn ? (
+                <div className="space-y-2 pt-1">
+                  <Link
+                    href="/dashboard"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block w-full text-center bg-[#0B1F44] text-white px-4 py-2.5 rounded-lg hover:bg-blue-800 font-semibold"
+                  >
+                    My Account
+                  </Link>
                   <button
                     type="button"
                     onClick={handleSignOut}
@@ -205,11 +198,9 @@ export default function RootLayout({
               <Link href="/dashboard" className="hover:text-[#0B1F44] transition">
                 Dashboard
               </Link>
-              {!displayName && (
-                <Link href="/login" className="hover:text-[#0B1F44] transition">
-                  Create an Account
-                </Link>
-              )}
+              <Link href={isLoggedIn ? "/dashboard" : "/login"} className="hover:text-[#0B1F44] transition">
+                {isLoggedIn ? "My Account" : "Create an Account"}
+              </Link>
             </div>
           </div>
         </footer>
