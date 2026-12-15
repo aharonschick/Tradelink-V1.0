@@ -5,39 +5,19 @@
 :root {
   --brand-navy: #0b1f44;
   --brand-blue: #1d4ed8;
-  --brand-silver-bg: #f1f5f9;
-  --brand-silver-border: #cbd5e1;
+  --brand-canvas: #f3f2ee;
 }
 
 body {
-  background-color: #f1f5f9; /* Cool silver-tinted background */
-  color: #0b1f44; /* Deep navy primary text matching your logo */
+  background-color: #f3f2ee;
+  color: #0b1f44;
 }
 
-/* Blue & silver text highlight when users select text */
 ::selection {
   background-color: #dbeafe;
   color: #0b1f44;
 }
 
-/* Smooth scrolling and subtle silver scrollbar */
 html {
   scroll-behavior: smooth;
-}
-
-::-webkit-scrollbar {
-  width: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: #e2e8f0;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #94a3b8;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #1d4ed8;
 }
