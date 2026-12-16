@@ -40,6 +40,8 @@ interface JobItem {
   service_area: string;
   urgency?: string;
   preferred_time?: string;
+  property_type?: string;
+  materials_provided?: string;
   match_mode?: string;
   description?: string;
   status: string;
@@ -57,6 +59,20 @@ export default function DashboardPage() {
   const [bidsByJob, setBidsByJob] = useState<Record<string, BidItem[]>>({});
   const [acceptingBidId, setAcceptingBidId] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  // Edit Job state
+  const [editingJobId, setEditingJobId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    title: "",
+    trade: "Plumbing",
+    service_area: "",
+    urgency: "standard",
+    preferred_time: "",
+    property_type: "Apartment / Condo",
+    materials_provided: "Pro supplies parts",
+    description: "",
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Messaging state
   const [openChatJobId, setOpenChatJobId] = useState<string | null>(null);
@@ -91,7 +107,6 @@ export default function DashboardPage() {
         setDisplayName(fallbackName);
       }
 
-      // Use select("*") so missing optional columns never break the query
       const { data: jobData, error: jobsError } = await supabase
         .from("repair_jobs")
         .select("*")
@@ -156,6 +171,70 @@ export default function DashboardPage() {
       isMounted = false;
     };
   }, [router]);
+
+  function startEditing(job: JobItem) {
+    if (editingJobId === job.id) {
+      setEditingJobId(null);
+      return;
+    }
+    setEditingJobId(job.id);
+    setEditForm({
+      title: job.title || "",
+      trade: job.trade || "Plumbing",
+      service_area: job.service_area || "",
+      urgency: job.urgency || "standard",
+      preferred_time: job.preferred_time || "",
+      property_type: job.property_type || "Apartment / Condo",
+      materials_provided: job.materials_provided || "Pro supplies parts",
+      description: job.description || "",
+    });
+  }
+
+  async function handleSaveEdit(e: React.FormEvent, jobId: string) {
+    e.preventDefault();
+    if (!supabase) return;
+    setSavingEdit(true);
+    setStatusBanner(null);
+
+    const updates = {
+      title: editForm.title.trim(),
+      trade: editForm.trade,
+      service_area: editForm.service_area.trim(),
+      urgency: editForm.urgency,
+      preferred_time: editForm.preferred_time.trim() || "Flexible / Any time",
+      property_type: editForm.property_type,
+      materials_provided: editForm.materials_provided,
+      description: editForm.description.trim(),
+    };
+
+    const { error } = await supabase
+      .from("repair_jobs")
+      .update(updates)
+      .eq("id", jobId);
+
+    setSavingEdit(false);
+
+    if (error) {
+      setStatusBanner(`Could not update job: ${error.message}`);
+    } else {
+      setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, ...updates } : j)));
+      setEditingJobId(null);
+      setStatusBanner("Repair request updated!");
+    }
+  }
+
+  async function handleDeleteJob(jobId: string) {
+    if (!supabase) return;
+    if (!window.confirm("Are you sure you want to delete this repair request?")) return;
+
+    const { error } = await supabase.from("repair_jobs").delete().eq("id", jobId);
+    if (error) {
+      setStatusBanner(`Could not delete job: ${error.message}`);
+    } else {
+      setJobs((prev) => prev.filter((j) => j.id !== jobId));
+      setStatusBanner("Repair request deleted.");
+    }
+  }
 
   async function toggleMessages(jobId: string) {
     if (openChatJobId === jobId) {
@@ -276,7 +355,7 @@ export default function DashboardPage() {
           {displayName ? `Hi, ${displayName}, how can I help you?` : "Welcome back, how can I help you?"}
         </h1>
         <p className="text-blue-100 text-sm">
-          Manage your repair requests, review quotes, and message your assigned tradespeople.
+          Manage your repair requests, edit job details, review quotes, and message your assigned pros.
         </p>
       </section>
 
@@ -355,6 +434,7 @@ export default function DashboardPage() {
                 ? workersById[job.assigned_worker_id]
                 : undefined;
               const isChatOpen = openChatJobId === job.id;
+              const isEditing = editingJobId === job.id;
               const thread = messagesByJob[job.id] || [];
 
               return (
@@ -362,6 +442,7 @@ export default function DashboardPage() {
                   key={job.id}
                   className="border border-slate-300 rounded-2xl p-5 sm:p-6 space-y-4 bg-[#F3F2EE]/40"
                 >
+                  {/* Header Row */}
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -376,8 +457,20 @@ export default function DashboardPage() {
                       </div>
                       <p className="text-xs text-slate-600">
                         {job.trade} &bull; {job.service_area} &bull;{" "}
-                        <strong>Preferred Time:</strong> {job.preferred_time || "Flexible"}
+                        <strong>Time:</strong> {job.preferred_time || "Flexible"}
                       </p>
+                      <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-slate-600">
+                        {job.property_type && (
+                          <span className="bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                            {job.property_type}
+                          </span>
+                        )}
+                        {job.materials_provided && (
+                          <span className="bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                            {job.materials_provided}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -393,92 +486,253 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  {jobBids.length === 0 && !assignedPro ? (
-                    <div className="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-500">
-                      Waiting for local pros to review your scope and submit quotes.
-                    </div>
-                  ) : (
-                    jobBids.length > 0 && (
-                      <div className="space-y-2.5 pt-1">
-                        <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                          Quotes from Local Pros
-                        </p>
-                        {jobBids.map((bid) => {
-                          const isAccepted =
-                            bid.status === "accepted" || job.assigned_worker_id === bid.worker_id;
-                          const isDeclined = bid.status === "declined";
+                  {/* Inline Edit Form */}
+                  {isEditing ? (
+                    <form
+                      onSubmit={(e) => handleSaveEdit(e, job.id)}
+                      className="bg-white border border-blue-300 rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm"
+                    >
+                      <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                        Editing Repair Request
+                      </p>
 
-                          return (
-                            <div
-                              key={bid.id}
-                              className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                                isAccepted
-                                  ? "bg-emerald-50/70 border-emerald-300"
-                                  : "bg-white border-slate-200"
-                              }`}
-                            >
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-bold text-sm text-[#0B1F44]">
-                                    {bid.worker?.full_name || "Local Tradesperson"}
-                                  </span>
-                                  {bid.worker?.is_verified && (
-                                    <span className="text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
-                                      Verified Pro
-                                    </span>
-                                  )}
-                                  {bid.worker && (
-                                    <span className="text-xs text-slate-500">
-                                      &bull; {bid.worker.years_experience} yrs exp (${bid.worker.hourly_rate}/hr)
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-sm text-slate-600">{bid.note}</p>
-                              </div>
-
-                              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
-                                <div className="text-left sm:text-right">
-                                  <p className="text-xs text-slate-500">Quote</p>
-                                  <p className="text-lg font-extrabold text-[#0B1F44]">${bid.amount}</p>
-                                </div>
-
-                                {isAccepted ? (
-                                  <span className="bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl">
-                                    Accepted
-                                  </span>
-                                ) : isDeclined || job.assigned_worker_id ? (
-                                  <span className="text-xs font-medium text-slate-400 px-3 py-2">
-                                    Not Selected
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={acceptingBidId === bid.id}
-                                    onClick={() => handleAcceptBid(job.id, bid)}
-                                    className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-800 transition disabled:opacity-50"
-                                  >
-                                    {acceptingBidId === bid.id ? "Accepting..." : "Accept Quote"}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
+                      <div>
+                        <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Job Title</label>
+                        <input
+                          required
+                          type="text"
+                          value={editForm.title}
+                          onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                        />
                       </div>
-                    )
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Trade</label>
+                          <select
+                            value={editForm.trade}
+                            onChange={(e) => setEditForm({ ...editForm, trade: e.target.value })}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
+                          >
+                            <option>Plumbing</option>
+                            <option>Electrical</option>
+                            <option>Carpentry</option>
+                            <option>HVAC</option>
+                            <option>General Repair</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Service Area</label>
+                          <input
+                            required
+                            type="text"
+                            value={editForm.service_area}
+                            onChange={(e) => setEditForm({ ...editForm, service_area: e.target.value })}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Urgency</label>
+                          <select
+                            value={editForm.urgency}
+                            onChange={(e) => setEditForm({ ...editForm, urgency: e.target.value })}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
+                          >
+                            <option value="standard">Standard (Within a week)</option>
+                            <option value="urgent">Urgent (Within 24–48 hours)</option>
+                            <option value="emergency">Emergency (Same-day / Immediate)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Preferred Time</label>
+                          <input
+                            required
+                            type="text"
+                            value={editForm.preferred_time}
+                            onChange={(e) => setEditForm({ ...editForm, preferred_time: e.target.value })}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Property Type</label>
+                          <select
+                            value={editForm.property_type}
+                            onChange={(e) => setEditForm({ ...editForm, property_type: e.target.value })}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
+                          >
+                            <option>Apartment / Condo</option>
+                            <option>Private House</option>
+                            <option>Office / Commercial</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Parts &amp; Materials</label>
+                          <select
+                            value={editForm.materials_provided}
+                            onChange={(e) => setEditForm({ ...editForm, materials_provided: e.target.value })}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
+                          >
+                            <option>Pro supplies parts</option>
+                            <option>I already have the parts</option>
+                            <option>Need pro advice first</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Work Scope &amp; Details</label>
+                        <textarea
+                          required
+                          rows={4}
+                          value={editForm.description}
+                          onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteJob(job.id)}
+                          className="text-xs font-semibold text-red-700 hover:bg-red-50 px-3 py-2 rounded-xl transition"
+                        >
+                          Delete Request
+                        </button>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingJobId(null)}
+                            className="text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-xl transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={savingEdit}
+                            className="bg-[#0B1F44] text-white text-xs font-semibold px-5 py-2 rounded-xl hover:bg-blue-800 transition disabled:opacity-50"
+                          >
+                            {savingEdit ? "Saving..." : "Save Changes"}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      {job.description && (
+                        <p className="text-sm text-slate-700 whitespace-pre-line bg-white border border-slate-200 rounded-xl p-4">
+                          {job.description}
+                        </p>
+                      )}
+
+                      {/* Worker Bids Section */}
+                      {jobBids.length === 0 && !assignedPro ? (
+                        <div className="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-500">
+                          Waiting for local pros to review your scope and submit quotes.
+                        </div>
+                      ) : (
+                        jobBids.length > 0 && (
+                          <div className="space-y-2.5 pt-1">
+                            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                              Quotes from Local Pros
+                            </p>
+                            {jobBids.map((bid) => {
+                              const isAccepted =
+                                bid.status === "accepted" || job.assigned_worker_id === bid.worker_id;
+                              const isDeclined = bid.status === "declined";
+
+                              return (
+                                <div
+                                  key={bid.id}
+                                  className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                                    isAccepted
+                                      ? "bg-emerald-50/70 border-emerald-300"
+                                      : "bg-white border-slate-200"
+                                  }`}
+                                >
+                                  <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-bold text-sm text-[#0B1F44]">
+                                        {bid.worker?.full_name || "Local Tradesperson"}
+                                      </span>
+                                      {bid.worker?.is_verified && (
+                                        <span className="text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
+                                          Verified Pro
+                                        </span>
+                                      )}
+                                      {bid.worker && (
+                                        <span className="text-xs text-slate-500">
+                                          &bull; {bid.worker.years_experience} yrs exp (${bid.worker.hourly_rate}/hr)
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-sm text-slate-600">{bid.note}</p>
+                                  </div>
+
+                                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
+                                    <div className="text-left sm:text-right">
+                                      <p className="text-xs text-slate-500">Quote</p>
+                                      <p className="text-lg font-extrabold text-[#0B1F44]">${bid.amount}</p>
+                                    </div>
+
+                                    {isAccepted ? (
+                                      <span className="bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl">
+                                        Accepted
+                                      </span>
+                                    ) : isDeclined || job.assigned_worker_id ? (
+                                      <span className="text-xs font-medium text-slate-400 px-3 py-2">
+                                        Not Selected
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={acceptingBidId === bid.id}
+                                        onClick={() => handleAcceptBid(job.id, bid)}
+                                        className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-800 transition disabled:opacity-50"
+                                      >
+                                        {acceptingBidId === bid.id ? "Accepting..." : "Accept Quote"}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )
+                      )}
+                    </>
                   )}
 
-                  <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+                  {/* Action Bar: Edit Job + Direct Messaging */}
+                  <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-slate-500 capitalize">
                       Mode: {(job.match_mode || "bidding").replace("_", " ")}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => toggleMessages(job.id)}
-                      className="text-xs font-semibold text-blue-700 hover:text-[#0B1F44] bg-white border border-slate-300 px-3.5 py-1.5 rounded-xl transition"
-                    >
-                      {isChatOpen ? "Hide Messages" : "Message Pro"}
-                    </button>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEditing(job)}
+                        className="text-xs font-semibold text-[#0B1F44] hover:border-blue-500 bg-white border border-slate-300 px-3.5 py-1.5 rounded-xl transition"
+                      >
+                        {isEditing ? "Close Editor" : "Edit Job"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleMessages(job.id)}
+                        className="text-xs font-semibold text-blue-700 hover:text-[#0B1F44] bg-white border border-slate-300 px-3.5 py-1.5 rounded-xl transition"
+                      >
+                        {isChatOpen ? "Hide Messages" : "Message Pro"}
+                      </button>
+                    </div>
                   </div>
 
                   {isChatOpen && (
