@@ -119,7 +119,7 @@ export default function RootLayout({
               <Link href="/dashboard" className={navLinkClass("/dashboard")}>
                 Dashboard
               </Link>
-              <Link href="/worker" className={navLinkClass("/worker")}>
+              <Link href="/workers" className={navLinkClass("/workers")}>
                 Pro Portal
               </Link>
 
@@ -234,7 +234,7 @@ export default function RootLayout({
                 Dashboard
               </Link>
               <Link
-                href="/worker"
+                href="/workers"
                 onClick={() => setMobileMenuOpen(false)}
                 className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
               >
@@ -317,7 +317,7 @@ export default function RootLayout({
               <Link href="/dashboard" className="hover:text-[#0B1F44] transition">
                 Dashboard
               </Link>
-              <Link href="/worker" className="hover:text-[#0B1F44] transition">
+              <Link href="/workers" className="hover:text-[#0B1F44] transition">
                 Pro Portal
               </Link>
               <Link href="/contact" className="hover:text-[#0B1F44] transition">
