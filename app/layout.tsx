@@ -135,9 +135,6 @@ export default function RootLayout({
                 </>
               ) : (
                 <>
-                  <Link href="/jobs/new" className={navLinkClass("/jobs/new")}>
-                    Find Help
-                  </Link>
                   <Link href="/dashboard" className={navLinkClass("/dashboard")}>
                     Dashboard
                   </Link>
@@ -262,13 +259,6 @@ export default function RootLayout({
                 </>
               ) : (
                 <>
-                  <Link
-                    href="/jobs/new"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
-                  >
-                    Find Help
-                  </Link>
                   <Link
                     href="/dashboard"
                     onClick={() => setMobileMenuOpen(false)}
