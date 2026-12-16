@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
+type TradeRate = {
+  trade: string;
+  hourly_rate: number;
+};
+
 type WorkerOption = {
   id: string;
   full_name: string;
@@ -12,9 +17,32 @@ type WorkerOption = {
   service_area: string;
   hourly_rate: number;
   years_experience: number;
+  languages?: string;
+  avatar_url?: string;
   bio: string;
   is_verified: boolean;
+  average_rating?: number;
+  review_count?: number;
+  trade_rates?: TradeRate[];
 };
+
+const ALL_TRADES = [
+  "Plumbing",
+  "Electrical",
+  "Carpentry",
+  "HVAC",
+  "General Repair",
+  "Cleaning",
+  "Junk Removal",
+  "Roofing",
+  "Painting",
+  "Installation",
+  "Moving",
+  "Delivery",
+  "Waiter",
+  "Assembly",
+  "Landscaping",
+];
 
 function buildFallbackScope(issue: string, trade: string) {
   return [
@@ -29,6 +57,25 @@ function buildFallbackScope(issue: string, trade: string) {
     "• Approximate age of the fixture/system and when the issue started.",
     "• Any shut-off valve, breaker panel, or parking/access instructions.",
   ].join("\n");
+}
+
+function getWorkerRateForTrade(worker: WorkerOption, targetTrade: string): number {
+  if (Array.isArray(worker.trade_rates) && worker.trade_rates.length > 0) {
+    const match = worker.trade_rates.find(
+      (tr) => tr.trade.toLowerCase() === targetTrade.toLowerCase()
+    );
+    if (match) return Number(match.hourly_rate) || worker.hourly_rate;
+  }
+  return worker.hourly_rate;
+}
+
+function workerOffersTrade(worker: WorkerOption, targetTrade: string): boolean {
+  if (Array.isArray(worker.trade_rates) && worker.trade_rates.length > 0) {
+    return worker.trade_rates.some(
+      (tr) => tr.trade.toLowerCase() === targetTrade.toLowerCase()
+    );
+  }
+  return (worker.trade || "").toLowerCase() === targetTrade.toLowerCase();
 }
 
 export default function NewJobPage() {
@@ -74,7 +121,7 @@ export default function NewJobPage() {
 
       const { data: workers } = await client
         .from("worker_profiles")
-        .select("id, full_name, trade, service_area, hourly_rate, years_experience, bio, is_verified")
+        .select("*")
         .eq("is_verified", true);
 
       if (workers) {
@@ -117,15 +164,13 @@ export default function NewJobPage() {
   }
 
   function pickAutoSelectWorker(workers: WorkerOption[]): WorkerOption | null {
-    const tradeMatches = workers.filter(
-      (w) => w.trade.toLowerCase() === trade.toLowerCase()
-    );
+    const tradeMatches = workers.filter((w) => workerOffersTrade(w, trade));
     const pool = tradeMatches.length > 0 ? tradeMatches : workers;
     if (pool.length === 0) return null;
 
     const sorted = [...pool].sort((a, b) => {
       if (savedPriority === "lowest_rate") {
-        return (a.hourly_rate || 999) - (b.hourly_rate || 999);
+        return getWorkerRateForTrade(a, trade) - getWorkerRateForTrade(b, trade);
       }
       if (savedPriority === "verified_first") {
         if (a.is_verified !== b.is_verified) return a.is_verified ? -1 : 1;
@@ -218,12 +263,13 @@ export default function NewJobPage() {
   }
 
   const filteredWorkers = availableWorkers.filter((w) => {
-    const matchesTrade = w.trade.toLowerCase().includes(trade.toLowerCase());
+    const matchesTrade = workerOffersTrade(w, trade);
     const q = workerSearch.toLowerCase().trim();
     const matchesQuery =
       !q ||
       w.full_name.toLowerCase().includes(q) ||
       w.service_area.toLowerCase().includes(q) ||
+      (w.languages || "").toLowerCase().includes(q) ||
       w.bio.toLowerCase().includes(q);
     return matchesTrade && matchesQuery;
   });
@@ -301,11 +347,11 @@ export default function NewJobPage() {
               }}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
             >
-              <option>Plumbing</option>
-              <option>Electrical</option>
-              <option>Carpentry</option>
-              <option>HVAC</option>
-              <option>General Repair</option>
+              {ALL_TRADES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
             </select>
           </div>
           <div>
@@ -447,7 +493,7 @@ export default function NewJobPage() {
                 type="text"
                 value={workerSearch}
                 onChange={(e) => setWorkerSearch(e.target.value)}
-                placeholder={`Filter verified ${trade} pros by name, area, or specialty...`}
+                placeholder={`Filter verified ${trade} pros by name, area, or language...`}
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0B1F44]"
               />
 
@@ -456,9 +502,13 @@ export default function NewJobPage() {
                   No verified {trade} pros found matching your filter. Try &ldquo;Have Workers Bid&rdquo; to reach all local pros!
                 </p>
               ) : (
-                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {filteredWorkers.map((worker) => {
                     const isSelected = selectedWorkerId === worker.id;
+                    const rateForTrade = getWorkerRateForTrade(worker, trade);
+                    const reviewCount = Number(worker.review_count || 0);
+                    const avgRating = Number(worker.average_rating || 0);
+
                     return (
                       <div
                         key={worker.id}
@@ -469,15 +519,41 @@ export default function NewJobPage() {
                             : "bg-white border-slate-200 hover:border-blue-400"
                         }`}
                       >
-                        <div>
-                          <p className="text-sm font-bold text-[#0B1F44]">{worker.full_name}</p>
-                          <p className="text-xs text-slate-500">
-                            {worker.years_experience} yrs exp &bull; {worker.service_area}
-                          </p>
-                          <p className="text-xs text-slate-600 mt-1 line-clamp-1">{worker.bio}</p>
+                        <div className="flex items-center gap-3 min-w-0">
+                          {worker.avatar_url ? (
+                            <img
+                              src={worker.avatar_url}
+                              alt={worker.full_name}
+                              className="w-11 h-11 rounded-xl object-cover border border-slate-300 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-11 h-11 rounded-xl bg-[#0B1F44] text-white flex items-center justify-center text-sm font-extrabold shrink-0">
+                              {(worker.full_name || "P").charAt(0).toUpperCase()}
+                            </div>
+                          )}
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-sm font-bold text-[#0B1F44] truncate">
+                                {worker.full_name}
+                              </p>
+                              {reviewCount > 0 && (
+                                <span className="text-[11px] font-bold text-[#0B1F44] bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full shrink-0">
+                                  ★ {avgRating.toFixed(1)} ({reviewCount})
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500 truncate">
+                              {worker.years_experience} yrs exp &bull; {worker.service_area}
+                              {worker.languages ? ` • ${worker.languages}` : ""}
+                            </p>
+                          </div>
                         </div>
+
                         <div className="text-right shrink-0">
-                          <p className="text-sm font-extrabold text-[#0B1F44]">${worker.hourly_rate}/hr</p>
+                          <p className="text-sm font-extrabold text-[#0B1F44]">
+                            ${rateForTrade}/hr
+                          </p>
                           <span
                             className={`inline-block mt-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                               isSelected
