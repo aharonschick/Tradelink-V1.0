@@ -21,6 +21,7 @@ export default function RootLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isPro, setIsPro] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
@@ -31,32 +32,41 @@ export default function RootLayout({
 
     const client = supabase;
 
-    async function syncUserAndRole(userId?: string) {
-      if (!userId) {
+    async function syncUserAndRole(user?: { id: string; user_metadata?: Record<string, unknown> } | null) {
+      if (!user?.id) {
         setIsLoggedIn(false);
+        setIsPro(false);
         setIsAdmin(false);
         return;
       }
 
       setIsLoggedIn(true);
 
-      const { data: adminRow } = await client
-        .from("admin_users")
-        .select("user_id")
-        .eq("user_id", userId)
-        .maybeSingle();
+      const [adminRes, workerRes] = await Promise.all([
+        client
+          .from("admin_users")
+          .select("user_id")
+          .eq("user_id", user.id)
+          .maybeSingle(),
+        client
+          .from("worker_profiles")
+          .select("id")
+          .eq("id", user.id)
+          .maybeSingle(),
+      ]);
 
-      setIsAdmin(!!adminRow);
+      setIsAdmin(!!adminRes.data);
+      setIsPro(!!workerRes.data || user.user_metadata?.role === "worker");
     }
 
     client.auth.getUser().then(({ data }) => {
-      syncUserAndRole(data.user?.id);
+      syncUserAndRole(data.user);
     });
 
     const {
       data: { subscription },
     } = client.auth.onAuthStateChange((_event, session) => {
-      syncUserAndRole(session?.user?.id);
+      syncUserAndRole(session?.user);
     });
 
     return () => subscription.unsubscribe();
@@ -77,6 +87,7 @@ export default function RootLayout({
       await supabase.auth.signOut();
     }
     setIsLoggedIn(false);
+    setIsPro(false);
     setIsAdmin(false);
     setAccountMenuOpen(false);
     setMobileMenuOpen(false);
@@ -113,15 +124,28 @@ export default function RootLayout({
 
             {/* Desktop Navigation */}
             <nav className="hidden md:flex items-center gap-2 text-sm font-medium">
-              <Link href="/jobs/new" className={navLinkClass("/jobs/new")}>
-                Find Help
-              </Link>
-              <Link href="/dashboard" className={navLinkClass("/dashboard")}>
-                Dashboard
-              </Link>
-              <Link href="/workers" className={navLinkClass("/workers")}>
-                Pro Portal
-              </Link>
+              {isPro ? (
+                <>
+                  <Link href="/" className={navLinkClass("/")}>
+                    Job Board
+                  </Link>
+                  <Link href="/workers" className={navLinkClass("/workers")}>
+                    My Pro Portal
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link href="/jobs/new" className={navLinkClass("/jobs/new")}>
+                    Find Help
+                  </Link>
+                  <Link href="/dashboard" className={navLinkClass("/dashboard")}>
+                    Dashboard
+                  </Link>
+                  <Link href="/workers" className={navLinkClass("/workers")}>
+                    Pro Portal
+                  </Link>
+                </>
+              )}
 
               {isLoggedIn ? (
                 <div className="relative ml-2" ref={dropdownRef}>
@@ -219,27 +243,49 @@ export default function RootLayout({
           {/* Mobile Dropdown Navigation */}
           {mobileMenuOpen && (
             <div className="md:hidden bg-[#F3F2EE] border-t border-slate-300 px-4 py-3 space-y-1.5 shadow-md">
-              <Link
-                href="/jobs/new"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
-              >
-                Find Help
-              </Link>
-              <Link
-                href="/dashboard"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
-              >
-                Dashboard
-              </Link>
-              <Link
-                href="/workers"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
-              >
-                Pro Portal
-              </Link>
+              {isPro ? (
+                <>
+                  <Link
+                    href="/"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
+                  >
+                    Job Board
+                  </Link>
+                  <Link
+                    href="/workers"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
+                  >
+                    My Pro Portal
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/jobs/new"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
+                  >
+                    Find Help
+                  </Link>
+                  <Link
+                    href="/dashboard"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
+                  >
+                    Dashboard
+                  </Link>
+                  <Link
+                    href="/workers"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
+                  >
+                    Pro Portal
+                  </Link>
+                </>
+              )}
+
               {isLoggedIn ? (
                 <div className="pt-2 mt-2 border-t border-slate-300 space-y-1">
                   <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -311,15 +357,28 @@ export default function RootLayout({
               </p>
             </div>
             <div className="flex items-center gap-6 text-xs font-medium text-slate-700">
-              <Link href="/jobs/new" className="hover:text-[#0B1F44] transition">
-                Find Help
-              </Link>
-              <Link href="/dashboard" className="hover:text-[#0B1F44] transition">
-                Dashboard
-              </Link>
-              <Link href="/workers" className="hover:text-[#0B1F44] transition">
-                Pro Portal
-              </Link>
+              {isPro ? (
+                <>
+                  <Link href="/" className="hover:text-[#0B1F44] transition">
+                    Job Board
+                  </Link>
+                  <Link href="/workers" className="hover:text-[#0B1F44] transition">
+                    My Pro Portal
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link href="/jobs/new" className="hover:text-[#0B1F44] transition">
+                    Find Help
+                  </Link>
+                  <Link href="/dashboard" className="hover:text-[#0B1F44] transition">
+                    Dashboard
+                  </Link>
+                  <Link href="/workers" className="hover:text-[#0B1F44] transition">
+                    Pro Portal
+                  </Link>
+                </>
+              )}
               <Link href="/contact" className="hover:text-[#0B1F44] transition">
                 Contact Us
               </Link>
