@@ -61,6 +61,40 @@ const ALL_TRADES = [
   "Landscaping",
 ];
 
+function getUrgencyVisuals(level?: string) {
+  if (level === "emergency") {
+    return {
+      border: "border-l-4 border-l-red-600 border-slate-300",
+      badge: "bg-red-50 border-red-200 text-red-700",
+      dot: "bg-red-600 animate-ping",
+      label: "Emergency",
+    };
+  }
+  if (level === "urgent") {
+    return {
+      border: "border-l-4 border-l-amber-500 border-slate-300",
+      badge: "bg-amber-50 border-amber-200 text-amber-800",
+      dot: "bg-amber-500",
+      label: "Urgent",
+    };
+  }
+  return {
+    border: "border-l-4 border-l-[#0B1F44] border-slate-300",
+    badge: "bg-slate-100 border-slate-200 text-slate-700",
+    dot: "bg-blue-600",
+    label: "Standard",
+  };
+}
+
+function formatTimeAgo(isoDate?: string) {
+  if (!isoDate) return "Recently";
+  const diffMins = Math.max(1, Math.floor((Date.now() - new Date(isoDate).getTime()) / 60000));
+  if (diffMins < 60) return `${diffMins}m ago`;
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  return `${Math.floor(diffHours / 24)}d ago`;
+}
+
 function WalkingBob() {
   return (
     <div className="relative w-full h-28 overflow-hidden pointer-events-none select-none -mb-2">
@@ -235,7 +269,7 @@ export default function HomePage() {
   }
 
   // =========================================================================
-  // VIEW 1: SIGNED-IN PRO JOB BOARD (Replaces homeowner homepage for workers)
+  // VIEW 1: SIGNED-IN PRO JOB BOARD (Visual Job Stickers)
   // =========================================================================
   if (proProfile) {
     const myTradeNames =
@@ -276,12 +310,6 @@ export default function HomePage() {
       );
     });
 
-    const urgencyStyle = (level?: string) => {
-      if (level === "emergency") return "bg-red-50 border-red-200 text-red-700";
-      if (level === "urgent") return "bg-amber-50 border-amber-200 text-amber-800";
-      return "bg-slate-100 border-slate-200 text-slate-700";
-    };
-
     return (
       <div className="max-w-6xl mx-auto px-4 py-10 space-y-8">
         {/* Pro Welcome & Quick Stats Header */}
@@ -312,7 +340,6 @@ export default function HomePage() {
         {/* Filter & Search Bar */}
         <section className="bg-white border border-slate-300 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
           <div className="grid sm:grid-cols-4 gap-3">
-            {/* Keyword Search */}
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
                 Search Jobs
@@ -326,7 +353,6 @@ export default function HomePage() {
               />
             </div>
 
-            {/* Location Filter */}
             <div>
               <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
                 Location / Neighborhood
@@ -340,7 +366,6 @@ export default function HomePage() {
               />
             </div>
 
-            {/* Urgency Filter */}
             <div>
               <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
                 Urgency Level
@@ -358,7 +383,6 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Trade Filter Pills + "My Trades Only" Toggle */}
           <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1.5">
               {ALL_TRADES.map((t) => (
@@ -395,7 +419,7 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Filtered Jobs Feed */}
+        {/* Filtered Visual Job Stickers Feed */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-bold text-[#0B1F44]">
@@ -427,63 +451,97 @@ export default function HomePage() {
               No jobs match your current filters. Try clearing location or trade filters to see more work.
             </div>
           ) : (
-            <div className="grid md:grid-cols-2 gap-5">
+            <div className="grid md:grid-cols-2 gap-6">
               {filteredProJobs.map((job) => {
                 const isAssignedToMe = job.assigned_worker_id === proProfile.id;
                 const alreadyBid = myBidJobIds.has(job.id);
+                const urg = getUrgencyVisuals(job.urgency);
 
                 return (
                   <div
                     key={job.id}
-                    className={`border rounded-2xl p-6 shadow-sm space-y-3 flex flex-col justify-between ${
-                      isAssignedToMe
-                        ? "bg-emerald-50/40 border-emerald-300"
-                        : "bg-white border-slate-300"
+                    className={`rounded-2xl border p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4 ${urg.border} ${
+                      isAssignedToMe ? "bg-emerald-50/40" : "bg-white"
                     }`}
                   >
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="bg-slate-100 border border-slate-200 text-[#0B1F44] font-semibold px-2.5 py-1 rounded-md">
+                    <div className="space-y-3.5">
+                      {/* Top Bar: Trade Pill + Urgency Pulse + Posted Time */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 bg-[#0B1F44] text-white text-xs font-bold px-3 py-1 rounded-lg">
                             {job.trade}
                           </span>
+
                           <span
-                            className={`font-semibold uppercase px-2.5 py-1 rounded-md border ${urgencyStyle(
-                              job.urgency
-                            )}`}
+                            className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase px-2.5 py-1 rounded-lg border ${urg.badge}`}
                           >
-                            {job.urgency || "standard"}
+                            <span className={`w-2 h-2 rounded-full ${urg.dot}`} />
+                            {urg.label}
                           </span>
+
                           {isAssignedToMe && (
-                            <span className="bg-emerald-600 text-white font-semibold px-2.5 py-1 rounded-md">
+                            <span className="bg-emerald-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
                               Assigned to You
                             </span>
                           )}
                         </div>
 
-                        <span className="text-slate-600 font-semibold">
-                          Area: {job.service_area}
+                        <span className="text-xs font-medium text-slate-400 shrink-0">
+                          {formatTimeAgo(job.created_at)}
                         </span>
                       </div>
 
-                      <h3 className="text-lg font-bold text-[#0B1F44]">{job.title}</h3>
-
-                      <div className="flex flex-wrap gap-2 text-[11px] text-slate-600">
-                        <span>
-                          <strong>Preferred Time:</strong> {job.preferred_time || "Flexible"}
-                        </span>
-                        {job.property_type && <span>&bull; {job.property_type}</span>}
-                        {job.materials_provided && <span>&bull; {job.materials_provided}</span>}
+                      {/* Job Title & Scope */}
+                      <div>
+                        <h3 className="text-lg font-extrabold text-[#0B1F44] leading-snug">
+                          {job.title}
+                        </h3>
+                        <p className="text-sm text-slate-600 mt-1.5 whitespace-pre-line line-clamp-3">
+                          {job.description}
+                        </p>
                       </div>
 
-                      <p className="text-sm text-slate-600 whitespace-pre-line line-clamp-4">
-                        {job.description}
-                      </p>
+                      {/* 2x2 Visual Spec Grid */}
+                      <div className="grid grid-cols-2 gap-2.5 bg-[#F3F2EE]/80 border border-slate-200/80 rounded-xl p-3 text-xs">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Location
+                          </p>
+                          <p className="font-bold text-[#0B1F44] truncate mt-0.5">
+                            {job.service_area}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Preferred Time
+                          </p>
+                          <p className="font-bold text-[#0B1F44] truncate mt-0.5">
+                            {job.preferred_time || "Flexible"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Property
+                          </p>
+                          <p className="font-semibold text-slate-700 truncate mt-0.5">
+                            {job.property_type || "Apartment / Condo"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Materials
+                          </p>
+                          <p className="font-semibold text-slate-700 truncate mt-0.5">
+                            {job.materials_provided || "Pro supplies parts"}
+                          </p>
+                        </div>
+                      </div>
                     </div>
 
+                    {/* Bottom Action Footer */}
                     <div className="pt-3 border-t border-slate-200 space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs text-slate-500 capitalize">
+                        <span className="text-xs font-medium text-slate-500 capitalize">
                           Mode: {(job.match_mode || "bidding").replace("_", " ")}
                         </span>
 
@@ -850,7 +908,7 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* Popular Repair Examples */}
+      {/* Popular Repair Examples (Visual Job Stickers) */}
       <section className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
@@ -866,16 +924,27 @@ export default function HomePage() {
           {filteredExamples.map((job) => (
             <div
               key={job.id}
-              className="bg-white border border-slate-300 hover:border-blue-400 rounded-2xl p-6 shadow-sm transition space-y-3"
+              className="bg-white border border-l-4 border-l-[#0B1F44] border-slate-300 hover:shadow-md rounded-2xl p-6 shadow-sm transition flex flex-col justify-between space-y-4"
             >
-              <div className="flex items-center justify-between text-xs font-medium">
-                <span className="bg-slate-100 border border-slate-200 text-[#0B1F44] font-semibold px-2.5 py-1 rounded-md">
-                  {job.trade}
-                </span>
-                <span className="text-slate-500">Sample Project</span>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs font-medium">
+                  <span className="bg-[#0B1F44] text-white font-bold px-3 py-1 rounded-lg">
+                    {job.trade}
+                  </span>
+                  <span className="bg-slate-100 border border-slate-200 text-slate-600 font-semibold px-2.5 py-0.5 rounded-full">
+                    Sample Project
+                  </span>
+                </div>
+                <h3 className="text-lg font-extrabold text-[#0B1F44]">{job.title}</h3>
+                <p className="text-sm text-slate-600">{job.description}</p>
               </div>
-              <h3 className="text-lg font-bold text-[#0B1F44]">{job.title}</h3>
-              <p className="text-sm text-slate-600">{job.description}</p>
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                <span className="text-slate-500">Match by experience, rate, or bids</span>
+                <Link href="/jobs/new" className="font-semibold text-blue-700 hover:underline">
+                  Post Similar Job &rarr;
+                </Link>
+              </div>
             </div>
           ))}
         </div>
