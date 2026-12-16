@@ -21,6 +21,7 @@ type WorkerProfile = {
   phone?: string;
   id_document_url?: string;
   selfie_url?: string;
+  avatar_url?: string;
   bio: string;
   is_verified: boolean;
   trade_rates?: TradeRate[];
@@ -197,7 +198,7 @@ export default function WorkersPortalPage() {
     );
   }
 
-  async function uploadVerificationPhoto(uid: string, file: File, prefix: "id" | "selfie") {
+  async function uploadPrivateDoc(uid: string, file: File, prefix: "id" | "selfie") {
     if (!supabase) return null;
     const ext = file.name.split(".").pop() || "jpg";
     const filePath = `${uid}/${prefix}-${Date.now()}.${ext}`;
@@ -210,6 +211,24 @@ export default function WorkersPortalPage() {
       throw new Error(`Failed uploading ${prefix} photo: ${error.message}`);
     }
     return filePath;
+  }
+
+  async function uploadPublicAvatar(uid: string, file: File) {
+    if (!supabase) return "";
+    const ext = file.name.split(".").pop() || "jpg";
+    const filePath = `${uid}/avatar-${Date.now()}.${ext}`;
+
+    const { error } = await supabase.storage
+      .from("worker-avatars")
+      .upload(filePath, file, { upsert: true });
+
+    if (error) {
+      console.error("Avatar upload warning:", error.message);
+      return "";
+    }
+
+    const { data } = supabase.storage.from("worker-avatars").getPublicUrl(filePath);
+    return data?.publicUrl || "";
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -228,7 +247,6 @@ export default function WorkersPortalPage() {
       return;
     }
 
-    // Require both photos on initial application (or if not already uploaded)
     if (!profile?.id_document_url && !idFile) {
       setBanner("Please upload a clear photo of your Driver's License or Government ID.");
       return;
@@ -244,15 +262,19 @@ export default function WorkersPortalPage() {
     try {
       let idDocPath = profile?.id_document_url || "";
       let selfiePath = profile?.selfie_url || "";
+      let publicAvatarUrl = profile?.avatar_url || "";
 
       if (idFile) {
-        const uploadedId = await uploadVerificationPhoto(userId, idFile, "id");
+        const uploadedId = await uploadPrivateDoc(userId, idFile, "id");
         if (uploadedId) idDocPath = uploadedId;
       }
 
       if (selfieFile) {
-        const uploadedSelfie = await uploadVerificationPhoto(userId, selfieFile, "selfie");
+        const uploadedSelfie = await uploadPrivateDoc(userId, selfieFile, "selfie");
         if (uploadedSelfie) selfiePath = uploadedSelfie;
+
+        const avatarUrl = await uploadPublicAvatar(userId, selfieFile);
+        if (avatarUrl) publicAvatarUrl = avatarUrl;
       }
 
       const primaryTrade = tradeRates[0].trade;
@@ -272,6 +294,7 @@ export default function WorkersPortalPage() {
         trade_rates: tradeRates,
         id_document_url: idDocPath,
         selfie_url: selfiePath,
+        avatar_url: publicAvatarUrl,
         is_verified: profile?.is_verified ?? false,
       };
 
@@ -289,7 +312,7 @@ export default function WorkersPortalPage() {
         setIdFile(null);
         setSelfieFile(null);
         setBanner(
-          "Application & verification photos submitted! An admin will review your ID to activate your Verified badge."
+          "Application & profile photo saved! An admin will review your ID to activate your Verified badge."
         );
 
         if (jobs.length === 0) {
@@ -390,7 +413,6 @@ export default function WorkersPortalPage() {
     );
   }
 
-  // Onboarding OR Edit Profile Form
   if (!profile || editingProfile) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
@@ -424,7 +446,6 @@ export default function WorkersPortalPage() {
           onSubmit={handleSaveProfile}
           className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm"
         >
-          {/* Personal & Contact Info */}
           <div className="grid sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
@@ -469,7 +490,7 @@ export default function WorkersPortalPage() {
 
             <div>
               <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-                Languages Spoken
+                Preferred Languages Spoken
               </label>
               <input
                 required
@@ -482,7 +503,6 @@ export default function WorkersPortalPage() {
             </div>
           </div>
 
-          {/* Multi-Trade & Per-Trade Hourly Rate Builder */}
           <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-2xl p-4">
             <div className="flex items-center justify-between">
               <label className="block text-sm font-bold text-[#0B1F44]">
@@ -549,7 +569,7 @@ export default function WorkersPortalPage() {
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-                Service Area
+                Service Area / Location
               </label>
               <input
                 required
@@ -575,12 +595,11 @@ export default function WorkersPortalPage() {
             </div>
           </div>
 
-          {/* Identity Verification Photo Uploads */}
           <div className="space-y-4 bg-blue-50/60 border border-blue-200 rounded-2xl p-4 sm:p-5">
             <div>
-              <h2 className="text-sm font-bold text-[#0B1F44]">Identity Verification Photos</h2>
+              <h2 className="text-sm font-bold text-[#0B1F44]">Identity &amp; Profile Photos</h2>
               <p className="text-xs text-slate-600 mt-0.5">
-                Stored privately and reviewed only by TradeLink admins to verify your account.
+                Your ID is reviewed privately by admins only. Your profile photo appears on your pro card.
               </p>
             </div>
 
@@ -598,14 +617,14 @@ export default function WorkersPortalPage() {
                 />
                 {profile?.id_document_url && !idFile && (
                   <p className="text-[11px] font-medium text-emerald-700">
-                    ID document already on file (choose file to replace)
+                    ID document on file (choose file to replace)
                   </p>
                 )}
               </div>
 
               <div className="bg-white border border-slate-300 rounded-xl p-3.5 space-y-2">
                 <label className="block text-xs font-bold text-[#0B1F44]">
-                  2. Clear Photo of Yourself
+                  2. Profile Picture (Photo of Yourself)
                 </label>
                 <input
                   type="file"
@@ -616,7 +635,7 @@ export default function WorkersPortalPage() {
                 />
                 {profile?.selfie_url && !selfieFile && (
                   <p className="text-[11px] font-medium text-emerald-700">
-                    Profile photo already on file (choose file to replace)
+                    Profile photo on file (choose file to replace)
                   </p>
                 )}
               </div>
@@ -660,35 +679,48 @@ export default function WorkersPortalPage() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
-      {/* Pro Banner with Multi-Trade Badges & Contact Info */}
       <section className="bg-[#0B1F44] text-white rounded-3xl p-8 flex flex-col sm:flex-row sm:items-start justify-between gap-4 shadow-sm">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-1 rounded-full">
-              {profile.is_verified ? "Verified TradeLink Pro" : "Pending ID Verification"}
-            </span>
-            <span className="text-xs text-blue-200">
-              {profile.service_area} &bull; {profile.years_experience} yrs exp
-              {profile.age ? ` • Age ${profile.age}` : ""}
-            </span>
-          </div>
+        <div className="flex items-start gap-4">
+          {profile.avatar_url ? (
+            <img
+              src={profile.avatar_url}
+              alt={profile.full_name}
+              className="w-16 h-16 rounded-2xl object-cover border-2 border-white/20 shrink-0"
+            />
+          ) : (
+            <div className="w-16 h-16 rounded-2xl bg-blue-800 flex items-center justify-center text-xl font-extrabold shrink-0">
+              {profile.full_name.charAt(0).toUpperCase()}
+            </div>
+          )}
 
-          <h1 className="text-2xl sm:text-3xl font-extrabold">{profile.full_name}</h1>
-
-          <p className="text-xs text-blue-100">
-            {profile.phone && <>Phone: {profile.phone} &bull; </>}
-            {profile.languages && <>Languages: {profile.languages}</>}
-          </p>
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            {displayedRates.map((tr) => (
-              <span
-                key={tr.trade}
-                className="bg-white/10 border border-white/20 text-white text-xs font-semibold px-3 py-1.5 rounded-xl"
-              >
-                {tr.trade}: <span className="text-blue-200">${tr.hourly_rate}/hr</span>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-1 rounded-full">
+                {profile.is_verified ? "Verified TradeLink Pro" : "Pending ID Verification"}
               </span>
-            ))}
+              <span className="text-xs text-blue-200">
+                {profile.service_area} &bull; {profile.years_experience} yrs exp
+                {profile.age ? ` • Age ${profile.age}` : ""}
+              </span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl font-extrabold">{profile.full_name}</h1>
+
+            <p className="text-xs text-blue-100">
+              {profile.phone && <>Phone: {profile.phone} &bull; </>}
+              {profile.languages && <>Languages: {profile.languages}</>}
+            </p>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              {displayedRates.map((tr) => (
+                <span
+                  key={tr.trade}
+                  className="bg-white/10 border border-white/20 text-white text-xs font-semibold px-3 py-1.5 rounded-xl"
+                >
+                  {tr.trade}: <span className="text-blue-200">${tr.hourly_rate}/hr</span>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -707,7 +739,6 @@ export default function WorkersPortalPage() {
         </div>
       )}
 
-      {/* Jobs Feed */}
       <section className="space-y-4">
         <div>
           <h2 className="text-xl font-bold text-[#0B1F44]">
