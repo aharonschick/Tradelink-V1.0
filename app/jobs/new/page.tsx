@@ -1,8 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+
+type WorkerOption = {
+  id: string;
+  full_name: string;
+  trade: string;
+  service_area: string;
+  hourly_rate: number;
+  years_experience: number;
+  bio: string;
+  is_verified: boolean;
+};
 
 function buildFallbackScope(issue: string, trade: string) {
   return [
@@ -16,7 +28,6 @@ function buildFallbackScope(issue: string, trade: string) {
     "Helpful Details for Your Pro:",
     "• Approximate age of the fixture/system and when the issue started.",
     "• Any shut-off valve, breaker panel, or parking/access instructions.",
-    "• Preferred days and time windows for the visit.",
   ].join("\n");
 }
 
@@ -25,12 +36,52 @@ export default function NewJobPage() {
   const [title, setTitle] = useState("");
   const [trade, setTrade] = useState("Plumbing");
   const [serviceArea, setServiceArea] = useState("");
+  const [urgency, setUrgency] = useState("standard");
+  const [preferredTime, setPreferredTime] = useState("");
   const [description, setDescription] = useState("");
-  const [matchMode, setMatchMode] = useState("bidding");
+
+  // 3 clean modes: "auto_select" | "search_workers" | "bidding"
+  const [matchMode, setMatchMode] = useState<"auto_select" | "search_workers" | "bidding">("bidding");
+  const [savedPriority, setSavedPriority] = useState<string>("experience");
+
+  // Worker search list for "search_workers" and "auto_select"
+  const [availableWorkers, setAvailableWorkers] = useState<WorkerOption[]>([]);
+  const [workerSearch, setWorkerSearch] = useState("");
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string>("");
+
   const [bobPrompt, setBobPrompt] = useState("");
   const [bobLoading, setBobLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const client = supabase;
+
+    async function loadInitialContext() {
+      const {
+        data: { session },
+      } = await client.auth.getSession();
+
+      if (session?.user?.user_metadata?.auto_select_priority) {
+        setSavedPriority(session.user.user_metadata.auto_select_priority);
+      }
+      if (session?.user?.user_metadata?.service_area) {
+        setServiceArea(session.user.user_metadata.service_area);
+      }
+
+      const { data: workers } = await client
+        .from("worker_profiles")
+        .select("id, full_name, trade, service_area, hourly_rate, years_experience, bio, is_verified")
+        .eq("is_verified", true);
+
+      if (workers) {
+        setAvailableWorkers(workers);
+      }
+    }
+
+    loadInitialContext();
+  }, []);
 
   async function askBob() {
     if (!bobPrompt.trim()) return;
@@ -51,7 +102,6 @@ export default function NewJobPage() {
           return;
         }
       }
-      // Smart fallback if /api/bob is not connected to an AI key yet
       const draft = buildFallbackScope(bobPrompt, trade);
       setDescription((prev) => (prev ? `${prev}\n\n${draft}` : draft));
       if (!title.trim()) setTitle(bobPrompt.trim().slice(0, 60));
@@ -64,6 +114,28 @@ export default function NewJobPage() {
     }
   }
 
+  function pickAutoSelectWorker(workers: WorkerOption[]): WorkerOption | null {
+    const tradeMatches = workers.filter(
+      (w) => w.trade.toLowerCase() === trade.toLowerCase()
+    );
+    const pool = tradeMatches.length > 0 ? tradeMatches : workers;
+    if (pool.length === 0) return null;
+
+    const sorted = [...pool].sort((a, b) => {
+      if (savedPriority === "lowest_rate") {
+        return (a.hourly_rate || 999) - (b.hourly_rate || 999);
+      }
+      if (savedPriority === "verified_first") {
+        if (a.is_verified !== b.is_verified) return a.is_verified ? -1 : 1;
+        return (b.years_experience || 0) - (a.years_experience || 0);
+      }
+      // Default: "experience"
+      return (b.years_experience || 0) - (a.years_experience || 0);
+    });
+
+    return sorted[0];
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setStatusMessage(null);
@@ -72,6 +144,14 @@ export default function NewJobPage() {
       setStatusMessage({
         type: "error",
         text: "Preview mode: Configure Supabase keys in Vercel to save live repair jobs.",
+      });
+      return;
+    }
+
+    if (matchMode === "search_workers" && !selectedWorkerId) {
+      setStatusMessage({
+        type: "error",
+        text: "Please select a tradesperson from the search list below, or switch matching mode.",
       });
       return;
     }
@@ -91,14 +171,31 @@ export default function NewJobPage() {
       return;
     }
 
+    let assignedWorkerId: string | null = null;
+    let initialStatus = "open";
+
+    if (matchMode === "auto_select") {
+      const autoMatched = pickAutoSelectWorker(availableWorkers);
+      if (autoMatched) {
+        assignedWorkerId = autoMatched.id;
+        initialStatus = "in_progress";
+      }
+    } else if (matchMode === "search_workers" && selectedWorkerId) {
+      assignedWorkerId = selectedWorkerId;
+      initialStatus = "in_progress";
+    }
+
     const { error } = await supabase.from("repair_jobs").insert({
       homeowner_id: session.user.id,
+      assigned_worker_id: assignedWorkerId,
       title: title.trim(),
       trade,
       service_area: serviceArea.trim(),
+      urgency,
+      preferred_time: preferredTime.trim() || "Flexible / Any time",
       description: description.trim(),
       match_mode: matchMode,
-      status: "open",
+      status: initialStatus,
     });
 
     setSubmitting(false);
@@ -106,11 +203,33 @@ export default function NewJobPage() {
     if (error) {
       setStatusMessage({ type: "error", text: `Could not publish job: ${error.message}` });
     } else {
-      setStatusMessage({ type: "success", text: "Repair request published! Taking you to your dashboard..." });
+      setStatusMessage({
+        type: "success",
+        text: assignedWorkerId
+          ? "Matched with a pro! Taking you to your dashboard to message them..."
+          : "Repair request published! Taking you to your dashboard...",
+      });
       router.push("/dashboard");
       router.refresh();
     }
   }
+
+  const filteredWorkers = availableWorkers.filter((w) => {
+    const matchesTrade = w.trade.toLowerCase().includes(trade.toLowerCase());
+    const q = workerSearch.toLowerCase().trim();
+    const matchesQuery =
+      !q ||
+      w.full_name.toLowerCase().includes(q) ||
+      w.service_area.toLowerCase().includes(q) ||
+      w.bio.toLowerCase().includes(q);
+    return matchesTrade && matchesQuery;
+  });
+
+  const priorityLabels: Record<string, string> = {
+    experience: "Most Experienced",
+    lowest_rate: "Best Hourly Rate",
+    verified_first: "Verified Specialist",
+  };
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
@@ -155,7 +274,7 @@ export default function NewJobPage() {
       </div>
 
       {/* Repair Request Form */}
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm">
+      <form onSubmit={handleSubmit} className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 space-y-6 shadow-sm">
         <div>
           <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Job Title</label>
           <input
@@ -173,7 +292,10 @@ export default function NewJobPage() {
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Trade Category</label>
             <select
               value={trade}
-              onChange={(e) => setTrade(e.target.value)}
+              onChange={(e) => {
+                setTrade(e.target.value);
+                setSelectedWorkerId("");
+              }}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
             >
               <option>Plumbing</option>
@@ -198,27 +320,162 @@ export default function NewJobPage() {
           </div>
         </div>
 
-        <div>
-          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Matching Preference</label>
-          <select
-            value={matchMode}
-            onChange={(e) => setMatchMode(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
-          >
-            <option value="bidding">Invite verified workers to bid</option>
-            <option value="auto_experience">Auto-match: prioritize most experience</option>
-            <option value="auto_rate">Auto-match: prioritize lowest hourly rate</option>
-          </select>
+        {/* Urgency & Preferred Timing */}
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Level of Urgency</label>
+            <select
+              value={urgency}
+              onChange={(e) => setUrgency(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
+            >
+              <option value="standard">Standard (Within a week)</option>
+              <option value="urgent">Urgent (Within 24–48 hours)</option>
+              <option value="emergency">Emergency (Same-day / Immediate)</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Preferred Day &amp; Time</label>
+            <input
+              required
+              type="text"
+              value={preferredTime}
+              onChange={(e) => setPreferredTime(e.target.value)}
+              placeholder="e.g., Tomorrow morning 9am–12pm, or Weekends"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
+            />
+          </div>
+        </div>
+
+        {/* 3 Matching Mode Options */}
+        <div className="space-y-3">
+          <label className="block text-sm font-semibold text-[#0B1F44]">How would you like to find a pro?</label>
+
+          <div className="grid sm:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => setMatchMode("auto_select")}
+              className={`text-left p-4 rounded-2xl border transition ${
+                matchMode === "auto_select"
+                  ? "bg-blue-50 border-blue-700 ring-1 ring-blue-700"
+                  : "bg-white border-slate-300 hover:border-blue-400"
+              }`}
+            >
+              <p className="text-sm font-bold text-[#0B1F44]">Auto-Select a Pro</p>
+              <p className="text-xs text-slate-600 mt-1">
+                Let TradeLink immediately match you using your saved priority
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMatchMode("search_workers")}
+              className={`text-left p-4 rounded-2xl border transition ${
+                matchMode === "search_workers"
+                  ? "bg-blue-50 border-blue-700 ring-1 ring-blue-700"
+                  : "bg-white border-slate-300 hover:border-blue-400"
+              }`}
+            >
+              <p className="text-sm font-bold text-[#0B1F44]">Search Workers</p>
+              <p className="text-xs text-slate-600 mt-1">
+                Browse verified {trade.toLowerCase()} pros and pick your favorite
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMatchMode("bidding")}
+              className={`text-left p-4 rounded-2xl border transition ${
+                matchMode === "bidding"
+                  ? "bg-blue-50 border-blue-700 ring-1 ring-blue-700"
+                  : "bg-white border-slate-300 hover:border-blue-400"
+              }`}
+            >
+              <p className="text-sm font-bold text-[#0B1F44]">Have Workers Bid</p>
+              <p className="text-xs text-slate-600 mt-1">
+                Receive competitive quotes from local pros and choose one
+              </p>
+            </button>
+          </div>
+
+          {/* Conditional Sub-Panel: Auto-Select Info */}
+          {matchMode === "auto_select" && (
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <p className="text-slate-700">
+                Your current Auto-Select priority is set to{" "}
+                <strong className="text-[#0B1F44]">{priorityLabels[savedPriority] || "Most Experienced"}</strong>.
+              </p>
+              <Link href="/settings" className="text-blue-700 font-semibold hover:underline shrink-0">
+                Customize in Settings &rarr;
+              </Link>
+            </div>
+          )}
+
+          {/* Conditional Sub-Panel: Search Workers */}
+          {matchMode === "search_workers" && (
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+              <input
+                type="text"
+                value={workerSearch}
+                onChange={(e) => setWorkerSearch(e.target.value)}
+                placeholder={`Filter verified ${trade} pros by name, area, or specialty...`}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0B1F44]"
+              />
+
+              {filteredWorkers.length === 0 ? (
+                <p className="text-xs text-slate-500 py-2">
+                  No verified {trade} pros found matching your filter. Try &ldquo;Have Workers Bid&rdquo; to reach all local pros!
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {filteredWorkers.map((worker) => {
+                    const isSelected = selectedWorkerId === worker.id;
+                    return (
+                      <div
+                        key={worker.id}
+                        onClick={() => setSelectedWorkerId(worker.id)}
+                        className={`cursor-pointer rounded-xl border p-3.5 transition flex items-center justify-between gap-3 ${
+                          isSelected
+                            ? "bg-blue-50 border-blue-700"
+                            : "bg-white border-slate-200 hover:border-blue-400"
+                        }`}
+                      >
+                        <div>
+                          <p className="text-sm font-bold text-[#0B1F44]">{worker.full_name}</p>
+                          <p className="text-xs text-slate-500">
+                            {worker.years_experience} yrs exp &bull; {worker.service_area}
+                          </p>
+                          <p className="text-xs text-slate-600 mt-1 line-clamp-1">{worker.bio}</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-extrabold text-[#0B1F44]">${worker.hourly_rate}/hr</p>
+                          <span
+                            className={`inline-block mt-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                              isSelected
+                                ? "bg-blue-700 text-white"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {isSelected ? "Selected" : "Select Pro"}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div>
           <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Work Scope &amp; Details</label>
           <textarea
             required
-            rows={6}
+            rows={5}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe the repair needed, access notes, and preferred timing..."
+            placeholder="Describe the repair needed, access notes, and any helpful context..."
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />
         </div>
