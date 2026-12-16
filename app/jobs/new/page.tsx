@@ -98,6 +98,7 @@ export default function NewJobPage() {
       service_area: serviceArea.trim(),
       description: description.trim(),
       match_mode: matchMode,
+      status: "open",
     });
 
     setSubmitting(false);
