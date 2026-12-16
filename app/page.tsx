@@ -21,6 +21,8 @@ type WorkerProfile = {
   avatar_url?: string;
   bio: string;
   is_verified?: boolean;
+  average_rating?: number;
+  review_count?: number;
   trade_rates?: TradeRate[];
 };
 
@@ -90,7 +92,7 @@ export default function HomePage() {
           .from("worker_profiles")
           .select("*")
           .eq("is_verified", true)
-          .order("created_at", { ascending: false });
+          .order("average_rating", { ascending: false });
 
         if (!isMounted) return;
         if (!error && data && data.length > 0) {
@@ -256,7 +258,7 @@ export default function HomePage() {
           <div>
             <h2 className="text-2xl font-bold text-[#0B1F44]">Featured Verified Pros</h2>
             <p className="text-sm text-slate-500">
-              Click any pro&apos;s card to view all their trades, hourly wages, and bio
+              Click any pro&apos;s card to view all their trades &amp; hourly wages, or open their full profile &amp; reviews
             </p>
           </div>
           <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
@@ -276,6 +278,8 @@ export default function HomePage() {
                   ? worker.trade_rates
                   : [{ trade: worker.trade, hourly_rate: worker.hourly_rate }];
 
+              const reviewCount = Number(worker.review_count || 0);
+              const avgRating = Number(worker.average_rating || 0);
               const isExpanded = expandedWorkerId === worker.id;
 
               return (
@@ -296,8 +300,8 @@ export default function HomePage() {
                       : "border-slate-300 hover:border-blue-400"
                   }`}
                 >
-                  {/* Top Row: Profile Picture + Name + Location */}
-                  <div className="flex items-center gap-3.5">
+                  {/* Top Row: Profile Picture + Name + 5-Star Rating Sticker */}
+                  <div className="flex items-start gap-3.5">
                     {worker.avatar_url ? (
                       <img
                         src={worker.avatar_url}
@@ -311,17 +315,24 @@ export default function HomePage() {
                     )}
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center justify-between gap-1.5">
                         <h3 className="text-base font-bold text-[#0B1F44] truncate">
                           {worker.full_name}
                         </h3>
-                        <span
-                          title="ID Verified"
-                          className="text-[10px] font-bold bg-blue-50 border border-blue-200 text-blue-700 px-2 py-0.5 rounded-full shrink-0"
-                        >
-                          Verified
-                        </span>
+
+                        {reviewCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 text-[#0B1F44] text-xs font-bold px-2 py-0.5 rounded-full shrink-0">
+                            <span className="text-amber-500">★</span>
+                            <span>{avgRating.toFixed(1)}</span>
+                            <span className="text-slate-500 font-normal">({reviewCount})</span>
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold bg-blue-50 border border-blue-200 text-blue-700 px-2 py-0.5 rounded-full shrink-0">
+                            Verified
+                          </span>
+                        )}
                       </div>
+
                       <p className="text-xs text-slate-600 mt-0.5 truncate">
                         Location: <strong className="font-semibold">{worker.service_area}</strong>
                       </p>
@@ -346,7 +357,7 @@ export default function HomePage() {
                     ))}
                   </div>
 
-                  {/* Expandable Trades & Hourly Wages Breakdown */}
+                  {/* Expandable Trades & Hourly Wages Only */}
                   {isExpanded ? (
                     <div className="pt-3 border-t border-slate-200 space-y-3">
                       <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
@@ -376,24 +387,34 @@ export default function HomePage() {
                         <p className="text-xs text-slate-600 leading-relaxed">{worker.bio}</p>
                       )}
 
-                      <div className="pt-1 flex items-center justify-between">
-                        <span className="text-[11px] text-slate-400">Click card to collapse</span>
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <Link
+                          href={`/workers/${worker.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-xs font-semibold text-blue-700 hover:underline"
+                        >
+                          See Reviews ({reviewCount}) &rarr;
+                        </Link>
                         <Link
                           href="/jobs/new"
                           onClick={(e) => e.stopPropagation()}
                           className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800 transition"
                         >
-                          Request This Pro &rarr;
+                          Request Pro
                         </Link>
                       </div>
                     </div>
                   ) : (
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                      <span className="text-slate-500">
-                        From <strong className="text-[#0B1F44]">${worker.hourly_rate}/hr</strong>
-                      </span>
+                      <Link
+                        href={`/workers/${worker.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-semibold text-slate-600 hover:text-blue-700 hover:underline"
+                      >
+                        See Reviews ({reviewCount})
+                      </Link>
                       <span className="font-semibold text-blue-700">
-                        View trades &amp; rates &darr;
+                        Trades &amp; rates &darr;
                       </span>
                     </div>
                   )}
