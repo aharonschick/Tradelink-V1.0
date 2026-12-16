@@ -21,6 +21,7 @@ export default function RootLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const router = useRouter();
@@ -28,14 +29,34 @@ export default function RootLayout({
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
 
-    supabase.auth.getUser().then(({ data }) => {
-      setIsLoggedIn(!!data.user);
+    const client = supabase;
+
+    async function syncUserAndRole(userId?: string) {
+      if (!userId) {
+        setIsLoggedIn(false);
+        setIsAdmin(false);
+        return;
+      }
+
+      setIsLoggedIn(true);
+
+      const { data: adminRow } = await client
+        .from("admin_users")
+        .select("user_id")
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      setIsAdmin(!!adminRow);
+    }
+
+    client.auth.getUser().then(({ data }) => {
+      syncUserAndRole(data.user?.id);
     });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsLoggedIn(!!session?.user);
+    } = client.auth.onAuthStateChange((_event, session) => {
+      syncUserAndRole(session?.user?.id);
     });
 
     return () => subscription.unsubscribe();
@@ -56,6 +77,7 @@ export default function RootLayout({
       await supabase.auth.signOut();
     }
     setIsLoggedIn(false);
+    setIsAdmin(false);
     setAccountMenuOpen(false);
     setMobileMenuOpen(false);
     router.push("/");
@@ -97,6 +119,9 @@ export default function RootLayout({
               <Link href="/dashboard" className={navLinkClass("/dashboard")}>
                 Dashboard
               </Link>
+              <Link href="/worker" className={navLinkClass("/worker")}>
+                Pro Portal
+              </Link>
 
               {isLoggedIn ? (
                 <div className="relative ml-2" ref={dropdownRef}>
@@ -118,6 +143,18 @@ export default function RootLayout({
 
                   {accountMenuOpen && (
                     <div className="absolute right-0 mt-2 w-48 bg-white border border-slate-300 rounded-2xl shadow-lg py-1.5 z-30 text-sm">
+                      {isAdmin && (
+                        <>
+                          <Link
+                            href="/admin"
+                            onClick={() => setAccountMenuOpen(false)}
+                            className="block px-4 py-2.5 text-blue-700 hover:bg-blue-50 font-bold transition"
+                          >
+                            Admin Console
+                          </Link>
+                          <div className="my-1 border-t border-slate-200" />
+                        </>
+                      )}
                       <Link
                         href="/profile"
                         onClick={() => setAccountMenuOpen(false)}
@@ -196,11 +233,27 @@ export default function RootLayout({
               >
                 Dashboard
               </Link>
+              <Link
+                href="/worker"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
+              >
+                Pro Portal
+              </Link>
               {isLoggedIn ? (
                 <div className="pt-2 mt-2 border-t border-slate-300 space-y-1">
                   <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-500">
                     My Account
                   </p>
+                  {isAdmin && (
+                    <Link
+                      href="/admin"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block px-3 py-2 rounded-lg text-blue-700 hover:bg-blue-50 font-bold"
+                    >
+                      Admin Console
+                    </Link>
+                  )}
                   <Link
                     href="/profile"
                     onClick={() => setMobileMenuOpen(false)}
@@ -263,6 +316,9 @@ export default function RootLayout({
               </Link>
               <Link href="/dashboard" className="hover:text-[#0B1F44] transition">
                 Dashboard
+              </Link>
+              <Link href="/worker" className="hover:text-[#0B1F44] transition">
+                Pro Portal
               </Link>
               <Link href="/contact" className="hover:text-[#0B1F44] transition">
                 Contact Us
