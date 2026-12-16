@@ -26,6 +26,41 @@ type WorkerProfile = {
   trade_rates?: TradeRate[];
 };
 
+type JobRow = {
+  id: string;
+  title: string;
+  trade: string;
+  service_area: string;
+  urgency?: string;
+  preferred_time?: string;
+  property_type?: string;
+  materials_provided?: string;
+  description: string;
+  match_mode: string;
+  status: string;
+  assigned_worker_id?: string | null;
+  created_at: string;
+};
+
+const ALL_TRADES = [
+  "All",
+  "Plumbing",
+  "Electrical",
+  "Carpentry",
+  "HVAC",
+  "General Repair",
+  "Cleaning",
+  "Junk Removal",
+  "Roofing",
+  "Painting",
+  "Installation",
+  "Moving",
+  "Delivery",
+  "Waiter",
+  "Assembly",
+  "Landscaping",
+];
+
 function WalkingBob() {
   return (
     <div className="relative w-full h-28 overflow-hidden pointer-events-none select-none -mb-2">
@@ -75,10 +110,28 @@ function WalkingBob() {
 }
 
 export default function HomePage() {
+  // Homeowner / Public state
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTrade, setSelectedTrade] = useState("All");
   const [workers, setWorkers] = useState<WorkerProfile[]>(DEMO_WORKERS);
   const [expandedWorkerId, setExpandedWorkerId] = useState<string | null>(null);
+
+  // Pro Job Board state (when signed in as a worker)
+  const [proProfile, setProProfile] = useState<WorkerProfile | null>(null);
+  const [proJobs, setProJobs] = useState<JobRow[]>([]);
+  const [myBidJobIds, setMyBidJobIds] = useState<Set<string>>(new Set());
+  const [proSearch, setProSearch] = useState("");
+  const [proTradeFilter, setProTradeFilter] = useState("All");
+  const [proUrgencyFilter, setProUrgencyFilter] = useState("All");
+  const [proLocationFilter, setProLocationFilter] = useState("");
+  const [onlyMyTrades, setOnlyMyTrades] = useState(false);
+
+  // Quick Quote state on Pro Home Job Board
+  const [activeBidJobId, setActiveBidJobId] = useState<string | null>(null);
+  const [bidAmount, setBidAmount] = useState("");
+  const [bidNote, setBidNote] = useState("");
+  const [submittingBid, setSubmittingBid] = useState(false);
+  const [proBanner, setProBanner] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
@@ -86,8 +139,53 @@ export default function HomePage() {
     const client = supabase;
     let isMounted = true;
 
-    async function loadVerifiedPros() {
+    async function initHomePage() {
       try {
+        const {
+          data: { session },
+        } = await client.auth.getSession();
+
+        // Check if logged-in user is a registered pro
+        if (session?.user) {
+          const uid = session.user.id;
+          const { data: wp } = await client
+            .from("worker_profiles")
+            .select("*")
+            .eq("id", uid)
+            .maybeSingle();
+
+          if (wp && isMounted) {
+            setProProfile(wp);
+
+            const [openJobsRes, assignedJobsRes, bidsRes] = await Promise.all([
+              client
+                .from("repair_jobs")
+                .select("*")
+                .eq("status", "open")
+                .order("created_at", { ascending: false }),
+              client
+                .from("repair_jobs")
+                .select("*")
+                .eq("assigned_worker_id", uid)
+                .order("created_at", { ascending: false }),
+              client.from("job_bids").select("job_id").eq("worker_id", uid),
+            ]);
+
+            if (isMounted) {
+              const mergedMap = new Map<string, JobRow>();
+              (assignedJobsRes.data || []).forEach((j) => mergedMap.set(j.id, j));
+              (openJobsRes.data || []).forEach((j) => mergedMap.set(j.id, j));
+              setProJobs(Array.from(mergedMap.values()));
+
+              if (bidsRes.data) {
+                setMyBidJobIds(new Set(bidsRes.data.map((b) => b.job_id)));
+              }
+            }
+            return;
+          }
+        }
+
+        // Otherwise load public Verified Pros for homeowners/guests
         const { data, error } = await client
           .from("worker_profiles")
           .select("*")
@@ -99,35 +197,365 @@ export default function HomePage() {
           setWorkers(data);
         }
       } catch (err) {
-        console.error("Error loading verified pros:", err);
+        console.error("Error loading home page:", err);
       }
     }
 
-    loadVerifiedPros();
+    initHomePage();
     return () => {
       isMounted = false;
     };
   }, []);
 
-  const trades = [
-    "All",
-    "Plumbing",
-    "Electrical",
-    "Carpentry",
-    "HVAC",
-    "General Repair",
-    "Cleaning",
-    "Junk Removal",
-    "Roofing",
-    "Painting",
-    "Installation",
-    "Moving",
-    "Delivery",
-    "Waiter",
-    "Assembly",
-    "Landscaping",
-  ];
+  async function handleQuickBid(e: React.FormEvent, jobId: string) {
+    e.preventDefault();
+    if (!supabase || !proProfile) return;
+    setSubmittingBid(true);
+    setProBanner(null);
 
+    const { error } = await supabase.from("job_bids").insert({
+      job_id: jobId,
+      worker_id: proProfile.id,
+      amount: Number(bidAmount),
+      note: bidNote.trim(),
+      status: "pending",
+    });
+
+    setSubmittingBid(false);
+
+    if (error) {
+      setProBanner(`Could not submit quote: ${error.message}`);
+    } else {
+      setMyBidJobIds((prev) => new Set(prev).add(jobId));
+      setActiveBidJobId(null);
+      setBidAmount("");
+      setBidNote("");
+      setProBanner("Quote submitted! Open your Pro Portal to message the homeowner.");
+    }
+  }
+
+  // =========================================================================
+  // VIEW 1: SIGNED-IN PRO JOB BOARD (Replaces homeowner homepage for workers)
+  // =========================================================================
+  if (proProfile) {
+    const myTradeNames =
+      Array.isArray(proProfile.trade_rates) && proProfile.trade_rates.length > 0
+        ? proProfile.trade_rates.map((tr) => tr.trade.toLowerCase())
+        : [proProfile.trade.toLowerCase()];
+
+    const filteredProJobs = proJobs.filter((job) => {
+      const matchesTrade =
+        proTradeFilter === "All" ||
+        job.trade.toLowerCase() === proTradeFilter.toLowerCase();
+
+      const matchesMyTrades =
+        !onlyMyTrades || myTradeNames.includes(job.trade.toLowerCase());
+
+      const matchesUrgency =
+        proUrgencyFilter === "All" ||
+        (job.urgency || "standard").toLowerCase() === proUrgencyFilter.toLowerCase();
+
+      const loc = proLocationFilter.toLowerCase().trim();
+      const matchesLocation =
+        !loc || job.service_area.toLowerCase().includes(loc);
+
+      const q = proSearch.toLowerCase().trim();
+      const matchesSearch =
+        !q ||
+        job.title.toLowerCase().includes(q) ||
+        job.description.toLowerCase().includes(q) ||
+        job.trade.toLowerCase().includes(q) ||
+        job.service_area.toLowerCase().includes(q);
+
+      return (
+        matchesTrade &&
+        matchesMyTrades &&
+        matchesUrgency &&
+        matchesLocation &&
+        matchesSearch
+      );
+    });
+
+    const urgencyStyle = (level?: string) => {
+      if (level === "emergency") return "bg-red-50 border-red-200 text-red-700";
+      if (level === "urgent") return "bg-amber-50 border-amber-200 text-amber-800";
+      return "bg-slate-100 border-slate-200 text-slate-700";
+    };
+
+    return (
+      <div className="max-w-6xl mx-auto px-4 py-10 space-y-8">
+        {/* Pro Welcome & Quick Stats Header */}
+        <section className="bg-gradient-to-r from-[#0B1F44] to-blue-800 text-white rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-0.5 rounded-full">
+                {proProfile.is_verified ? "Verified Pro" : "Pending ID Verification"}
+              </span>
+              <span className="text-xs text-blue-200">Base: {proProfile.service_area}</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold">
+              Welcome back, {proProfile.full_name}
+            </h1>
+            <p className="text-blue-100 text-sm">
+              Browse live homeowner repair requests and filter by location, trade, or urgency.
+            </p>
+          </div>
+
+          <Link
+            href="/workers"
+            className="bg-white text-[#0B1F44] text-xs font-bold px-5 py-3 rounded-xl hover:bg-blue-50 transition shrink-0 text-center shadow-sm"
+          >
+            Manage Profile &amp; Messages &rarr;
+          </Link>
+        </section>
+
+        {/* Filter & Search Bar */}
+        <section className="bg-white border border-slate-300 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="grid sm:grid-cols-4 gap-3">
+            {/* Keyword Search */}
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                Search Jobs
+              </label>
+              <input
+                type="text"
+                value={proSearch}
+                onChange={(e) => setProSearch(e.target.value)}
+                placeholder="Search title, issue, or details..."
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#0B1F44]"
+              />
+            </div>
+
+            {/* Location Filter */}
+            <div>
+              <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                Location / Neighborhood
+              </label>
+              <input
+                type="text"
+                value={proLocationFilter}
+                onChange={(e) => setProLocationFilter(e.target.value)}
+                placeholder="e.g., Rehavia, Baka..."
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#0B1F44]"
+              />
+            </div>
+
+            {/* Urgency Filter */}
+            <div>
+              <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                Urgency Level
+              </label>
+              <select
+                value={proUrgencyFilter}
+                onChange={(e) => setProUrgencyFilter(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#0B1F44] bg-white"
+              >
+                <option value="All">All Urgencies</option>
+                <option value="emergency">Emergency (Same-day)</option>
+                <option value="urgent">Urgent (24–48 hrs)</option>
+                <option value="standard">Standard</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Trade Filter Pills + "My Trades Only" Toggle */}
+          <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              {ALL_TRADES.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setProTradeFilter(t)}
+                  className={`text-xs font-medium px-3 py-1.5 rounded-full border transition ${
+                    proTradeFilter === t
+                      ? "bg-[#0B1F44] text-white border-[#0B1F44]"
+                      : "bg-slate-50 text-slate-600 border-slate-300 hover:border-blue-400"
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0B1F44] cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={onlyMyTrades}
+                onChange={(e) => setOnlyMyTrades(e.target.checked)}
+                className="h-4 w-4 accent-blue-700 rounded"
+              />
+              <span>My Trades Only</span>
+            </label>
+          </div>
+        </section>
+
+        {proBanner && (
+          <div className="bg-blue-50 border border-blue-200 text-[#0B1F44] text-sm font-medium p-4 rounded-2xl">
+            {proBanner}
+          </div>
+        )}
+
+        {/* Filtered Jobs Feed */}
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold text-[#0B1F44]">
+              Available &amp; Assigned Jobs ({filteredProJobs.length})
+            </h2>
+            {(proSearch ||
+              proLocationFilter ||
+              proTradeFilter !== "All" ||
+              proUrgencyFilter !== "All" ||
+              onlyMyTrades) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setProSearch("");
+                  setProLocationFilter("");
+                  setProTradeFilter("All");
+                  setProUrgencyFilter("All");
+                  setOnlyMyTrades(false);
+                }}
+                className="text-xs font-semibold text-blue-700 hover:underline"
+              >
+                Reset All Filters
+              </button>
+            )}
+          </div>
+
+          {filteredProJobs.length === 0 ? (
+            <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">
+              No jobs match your current filters. Try clearing location or trade filters to see more work.
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-5">
+              {filteredProJobs.map((job) => {
+                const isAssignedToMe = job.assigned_worker_id === proProfile.id;
+                const alreadyBid = myBidJobIds.has(job.id);
+
+                return (
+                  <div
+                    key={job.id}
+                    className={`border rounded-2xl p-6 shadow-sm space-y-3 flex flex-col justify-between ${
+                      isAssignedToMe
+                        ? "bg-emerald-50/40 border-emerald-300"
+                        : "bg-white border-slate-300"
+                    }`}
+                  >
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="bg-slate-100 border border-slate-200 text-[#0B1F44] font-semibold px-2.5 py-1 rounded-md">
+                            {job.trade}
+                          </span>
+                          <span
+                            className={`font-semibold uppercase px-2.5 py-1 rounded-md border ${urgencyStyle(
+                              job.urgency
+                            )}`}
+                          >
+                            {job.urgency || "standard"}
+                          </span>
+                          {isAssignedToMe && (
+                            <span className="bg-emerald-600 text-white font-semibold px-2.5 py-1 rounded-md">
+                              Assigned to You
+                            </span>
+                          )}
+                        </div>
+
+                        <span className="text-slate-600 font-semibold">
+                          Area: {job.service_area}
+                        </span>
+                      </div>
+
+                      <h3 className="text-lg font-bold text-[#0B1F44]">{job.title}</h3>
+
+                      <div className="flex flex-wrap gap-2 text-[11px] text-slate-600">
+                        <span>
+                          <strong>Preferred Time:</strong> {job.preferred_time || "Flexible"}
+                        </span>
+                        {job.property_type && <span>&bull; {job.property_type}</span>}
+                        {job.materials_provided && <span>&bull; {job.materials_provided}</span>}
+                      </div>
+
+                      <p className="text-sm text-slate-600 whitespace-pre-line line-clamp-4">
+                        {job.description}
+                      </p>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-200 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-slate-500 capitalize">
+                          Mode: {(job.match_mode || "bidding").replace("_", " ")}
+                        </span>
+
+                        {isAssignedToMe ? (
+                          <Link
+                            href="/workers"
+                            className="bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-emerald-700 transition"
+                          >
+                            Open Job &amp; Chat &rarr;
+                          </Link>
+                        ) : alreadyBid ? (
+                          <span className="text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                            Quote Sent
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveBidJobId(activeBidJobId === job.id ? null : job.id)
+                            }
+                            className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800 transition"
+                          >
+                            {activeBidJobId === job.id ? "Cancel" : "Send Quote"}
+                          </button>
+                        )}
+                      </div>
+
+                      {activeBidJobId === job.id && (
+                        <form
+                          onSubmit={(e) => handleQuickBid(e, job.id)}
+                          className="pt-3 border-t border-slate-200 space-y-2.5 bg-slate-50 p-3.5 rounded-xl"
+                        >
+                          <input
+                            required
+                            type="number"
+                            min="1"
+                            value={bidAmount}
+                            onChange={(e) => setBidAmount(e.target.value)}
+                            placeholder="Your Quote ($)"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                          />
+                          <textarea
+                            required
+                            rows={2}
+                            value={bidNote}
+                            onChange={(e) => setBidNote(e.target.value)}
+                            placeholder="Availability & what your quote includes..."
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                          />
+                          <button
+                            type="submit"
+                            disabled={submittingBid}
+                            className="bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-blue-800"
+                          >
+                            {submittingBid ? "Sending..." : "Submit Quote"}
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // VIEW 2: HOMEOWNER & GUEST MARKETPLACE HOMEPAGE
+  // =========================================================================
   const filteredExamples = DEMO_JOBS.filter((job) => {
     const matchesTrade =
       selectedTrade === "All" ||
@@ -225,7 +653,7 @@ export default function HomePage() {
 
           {/* Quick Trade Filter Bubbles */}
           <div className="flex flex-wrap justify-center gap-2 mt-4">
-            {trades.map((trade) => (
+            {ALL_TRADES.map((trade) => (
               <button
                 key={trade}
                 type="button"
@@ -300,7 +728,6 @@ export default function HomePage() {
                       : "border-slate-300 hover:border-blue-400"
                   }`}
                 >
-                  {/* Top Row: Profile Picture + Name + 5-Star Rating Sticker */}
                   <div className="flex items-start gap-3.5">
                     {worker.avatar_url ? (
                       <img
@@ -345,7 +772,6 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  {/* Trades List */}
                   <div className="flex flex-wrap gap-1.5">
                     {rates.map((r) => (
                       <span
@@ -357,7 +783,6 @@ export default function HomePage() {
                     ))}
                   </div>
 
-                  {/* Expandable Trades & Hourly Wages Only */}
                   {isExpanded ? (
                     <div className="pt-3 border-t border-slate-200 space-y-3">
                       <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
