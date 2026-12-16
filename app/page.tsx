@@ -83,22 +83,23 @@ export default function HomePage() {
   const [loading, setLoading] = useState(isSupabaseConfigured);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
+    if (!isSupabaseConfigured || !supabase) {
       setLoading(false);
       return;
     }
 
+    const client = supabase;
     let isMounted = true;
 
     async function loadLiveMarketplaceData() {
       try {
         const [jobsResponse, workersResponse] = await Promise.all([
-          supabase
+          client
             .from("repair_jobs")
             .select("*")
             .eq("status", "open")
             .order("created_at", { ascending: false }),
-          supabase
+          client
             .from("worker_profiles")
             .select("*")
             .eq("is_verified", true)
