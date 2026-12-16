@@ -1,9 +1,27 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
+function buildFallbackScope(issue: string, trade: string) {
+  return [
+    `Summary (${trade}): ${issue.trim()}`,
+    "",
+    "Suggested Scope of Work:",
+    "• Inspect the affected area and diagnose the root cause before starting repairs.",
+    "• Provide a clear breakdown of required replacement parts and labor.",
+    "• Complete the repair to code, test operation, and clean up the work area.",
+    "",
+    "Helpful Details for Your Pro:",
+    "• Approximate age of the fixture/system and when the issue started.",
+    "• Any shut-off valve, breaker panel, or parking/access instructions.",
+    "• Preferred days and time windows for the visit.",
+  ].join("\n");
+}
+
 export default function NewJobPage() {
+  const router = useRouter();
   const [title, setTitle] = useState("");
   const [trade, setTrade] = useState("Plumbing");
   const [serviceArea, setServiceArea] = useState("");
@@ -11,26 +29,36 @@ export default function NewJobPage() {
   const [matchMode, setMatchMode] = useState("bidding");
   const [bobPrompt, setBobPrompt] = useState("");
   const [bobLoading, setBobLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
   async function askBob() {
     if (!bobPrompt.trim()) return;
     setBobLoading(true);
-    setStatusMessage("");
+    setStatusMessage(null);
     try {
       const res = await fetch("/api/bob", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ issue: bobPrompt, trade }),
       });
-      const data = await res.json();
-      if (data.suggestion) {
-        setDescription((prev) => (prev ? `${prev}\n\n${data.suggestion}` : data.suggestion));
-      } else {
-        setStatusMessage(data.error || "Bob is unavailable right now.");
+      if (res.ok) {
+        const data = await res.json();
+        if (data.suggestion) {
+          setDescription((prev) => (prev ? `${prev}\n\n${data.suggestion}` : data.suggestion));
+          if (!title.trim()) setTitle(bobPrompt.trim().slice(0, 60));
+          setBobLoading(false);
+          return;
+        }
       }
+      // Smart fallback if /api/bob is not connected to an AI key yet
+      const draft = buildFallbackScope(bobPrompt, trade);
+      setDescription((prev) => (prev ? `${prev}\n\n${draft}` : draft));
+      if (!title.trim()) setTitle(bobPrompt.trim().slice(0, 60));
     } catch {
-      setStatusMessage("Could not reach Bob assistant.");
+      const draft = buildFallbackScope(bobPrompt, trade);
+      setDescription((prev) => (prev ? `${prev}\n\n${draft}` : draft));
+      if (!title.trim()) setTitle(bobPrompt.trim().slice(0, 60));
     } finally {
       setBobLoading(false);
     }
@@ -38,92 +66,114 @@ export default function NewJobPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setStatusMessage(null);
+
     if (!isSupabaseConfigured || !supabase) {
-      setStatusMessage("Preview mode: Configure Supabase keys to save live repair jobs.");
+      setStatusMessage({
+        type: "error",
+        text: "Preview mode: Configure Supabase keys in Vercel to save live repair jobs.",
+      });
       return;
     }
+
+    setSubmitting(true);
+
     const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      setStatusMessage("Please sign in first before posting a repair job.");
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session?.user) {
+      setSubmitting(false);
+      setStatusMessage({
+        type: "error",
+        text: "Please sign in or create an account first before posting a repair request.",
+      });
       return;
     }
 
     const { error } = await supabase.from("repair_jobs").insert({
-      homeowner_id: user.id,
-      title,
+      homeowner_id: session.user.id,
+      title: title.trim(),
       trade,
-      service_area: serviceArea,
-      description,
+      service_area: serviceArea.trim(),
+      description: description.trim(),
       match_mode: matchMode,
     });
 
+    setSubmitting(false);
+
     if (error) {
-      setStatusMessage(`Error: ${error.message}`);
+      setStatusMessage({ type: "error", text: `Could not publish job: ${error.message}` });
     } else {
-      setStatusMessage("Repair job posted successfully!");
-      setTitle("");
-      setDescription("");
+      setStatusMessage({ type: "success", text: "Repair request published! Taking you to your dashboard..." });
+      router.push("/dashboard");
+      router.refresh();
     }
   }
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-slate-900">Post a Repair Job</h1>
-        <p className="text-slate-600 mt-1">
+        <h1 className="text-3xl font-extrabold text-[#0B1F44]">Find Help for a Repair</h1>
+        <p className="text-slate-600 mt-1 text-sm">
           Enter a general service area only—never include your street address in public listings.
         </p>
       </div>
 
-      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3">
+      {/* Bob Repair-Scope Assistant Card */}
+      <div className="bg-gradient-to-br from-blue-50 to-slate-100 border border-blue-200 rounded-3xl p-6 space-y-3 shadow-sm">
         <div className="flex items-center justify-between">
-          <h2 className="font-bold text-amber-950">Bob — Repair-Scope Assistant</h2>
-          <span className="text-xs text-amber-800">Planning guidance only</span>
+          <h2 className="font-bold text-[#0B1F44] flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+            Bob — Repair-Scope Assistant
+          </h2>
+          <span className="text-xs font-medium text-blue-800 bg-white border border-blue-200 px-2.5 py-0.5 rounded-full">
+            Planning guidance
+          </span>
         </div>
-        <p className="text-sm text-amber-900">
-          Describe what is broken in plain words. Bob will draft a work scope, follow-up questions, and a non-binding estimate range into your job description for you to edit.
+        <p className="text-sm text-slate-700">
+          Describe what needs fixing in plain words. Bob will draft a clear work scope and checklist into your job description below.
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2 pt-1">
           <input
             type="text"
             value={bobPrompt}
             onChange={(e) => setBobPrompt(e.target.value)}
-            placeholder="e.g., Water heater pilot light won't stay lit and tank is 12 years old"
-            className="flex-1 rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm"
+            placeholder="e.g., Kitchen sink pipe is dripping underneath the cabinet"
+            className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />
           <button
             type="button"
             onClick={askBob}
             disabled={bobLoading}
-            className="bg-amber-600 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-amber-700 disabled:opacity-50"
+            className="bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-800 transition disabled:opacity-50 shrink-0 shadow-sm"
           >
             {bobLoading ? "Drafting..." : "Ask Bob"}
           </button>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5 shadow-sm">
+      {/* Repair Request Form */}
+      <form onSubmit={handleSubmit} className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm">
         <div>
-          <label className="block text-sm font-semibold text-slate-700 mb-1">Job Title</label>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Job Title</label>
           <input
             required
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g., Replace leaking bathroom faucet"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />
         </div>
 
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1">Trade Category</label>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Trade Category</label>
             <select
               value={trade}
               onChange={(e) => setTrade(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
             >
               <option>Plumbing</option>
               <option>Electrical</option>
@@ -133,7 +183,7 @@ export default function NewJobPage() {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1">
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
               General Service Area (No street address)
             </label>
             <input
@@ -142,17 +192,17 @@ export default function NewJobPage() {
               value={serviceArea}
               onChange={(e) => setServiceArea(e.target.value)}
               placeholder="e.g., Northside / Downtown"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-slate-700 mb-1">Matching Preference</label>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Matching Preference</label>
           <select
             value={matchMode}
             onChange={(e) => setMatchMode(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
           >
             <option value="bidding">Invite verified workers to bid</option>
             <option value="auto_experience">Auto-match: prioritize most experience</option>
@@ -161,26 +211,35 @@ export default function NewJobPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-slate-700 mb-1">Work Scope &amp; Details</label>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Work Scope &amp; Details</label>
           <textarea
             required
             rows={6}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Describe the repair needed, access notes, and preferred timing..."
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />
         </div>
 
         {statusMessage && (
-          <div className="p-3 rounded-xl bg-slate-100 text-slate-800 text-sm">{statusMessage}</div>
+          <div
+            className={`p-3.5 rounded-xl text-sm border ${
+              statusMessage.type === "error"
+                ? "bg-red-50 border-red-200 text-red-800"
+                : "bg-blue-50 border-blue-200 text-[#0B1F44] font-medium"
+            }`}
+          >
+            {statusMessage.text}
+          </div>
         )}
 
         <button
           type="submit"
-          className="w-full bg-slate-900 text-white font-semibold py-3 rounded-xl hover:bg-slate-800 transition"
+          disabled={submitting}
+          className="w-full bg-[#0B1F44] text-white font-semibold py-3.5 rounded-xl hover:bg-blue-800 transition shadow-sm disabled:opacity-60"
         >
-          Publish Repair Request
+          {submitting ? "Publishing Repair Request..." : "Publish Repair Request"}
         </button>
       </form>
     </div>
