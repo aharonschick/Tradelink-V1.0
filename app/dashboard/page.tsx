@@ -45,13 +45,17 @@ export default function DashboardPage() {
       const fallbackName = savedName || (user.email ? user.email.split("@")[0] : "there");
       if (isMounted) setDisplayName(fallbackName);
 
-      // Fetch only the 20 most recent jobs for fast response
-      const { data: jobData } = await supabase
-        .from("jobs")
+      // Fetch from "repair_jobs" (not "jobs")
+      const { data: jobData, error } = await supabase
+        .from("repair_jobs")
         .select("id, title, trade, service_area, status, created_at")
         .eq("homeowner_id", user.id)
         .order("created_at", { ascending: false })
         .limit(20);
+
+      if (error) {
+        console.error("Error fetching user repair_jobs:", error);
+      }
 
       if (isMounted) {
         if (jobData) setJobs(jobData);
@@ -151,7 +155,7 @@ export default function DashboardPage() {
                   </p>
                 </div>
                 <span className="self-start sm:self-center bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold uppercase px-3 py-1 rounded-full">
-                  {job.status}
+                  {job.status || "open"}
                 </span>
               </div>
             ))}
