@@ -16,6 +16,11 @@ type WorkerProfile = {
   service_area: string;
   hourly_rate: number;
   years_experience: number;
+  age?: number;
+  languages?: string;
+  phone?: string;
+  id_document_url?: string;
+  selfie_url?: string;
   bio: string;
   is_verified: boolean;
   trade_rates?: TradeRate[];
@@ -58,12 +63,19 @@ export default function WorkersPortalPage() {
 
   // Onboarding / Edit profile state
   const [fullName, setFullName] = useState("");
+  const [age, setAge] = useState("28");
+  const [phone, setPhone] = useState("");
+  const [languages, setLanguages] = useState("Hebrew, English");
   const [serviceArea, setServiceArea] = useState("");
   const [yearsExp, setYearsExp] = useState("5");
   const [bio, setBio] = useState("");
   const [tradeRates, setTradeRates] = useState<TradeRate[]>([
     { trade: "Plumbing", hourly_rate: 75 },
   ]);
+
+  // Photo uploads
+  const [idFile, setIdFile] = useState<File | null>(null);
+  const [selfieFile, setSelfieFile] = useState<File | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Bid state
@@ -117,6 +129,9 @@ export default function WorkersPortalPage() {
 
         setProfile({ ...wp, trade_rates: normalizedRates });
         setFullName(wp.full_name || "");
+        setAge(wp.age ? String(wp.age) : "28");
+        setPhone(wp.phone || "");
+        setLanguages(wp.languages || "Hebrew, English");
         setServiceArea(wp.service_area || "");
         setYearsExp(String(wp.years_experience ?? 5));
         setBio(wp.bio || "");
@@ -182,58 +197,114 @@ export default function WorkersPortalPage() {
     );
   }
 
+  async function uploadVerificationPhoto(uid: string, file: File, prefix: "id" | "selfie") {
+    if (!supabase) return null;
+    const ext = file.name.split(".").pop() || "jpg";
+    const filePath = `${uid}/${prefix}-${Date.now()}.${ext}`;
+
+    const { error } = await supabase.storage
+      .from("worker-verification")
+      .upload(filePath, file, { upsert: true });
+
+    if (error) {
+      throw new Error(`Failed uploading ${prefix} photo: ${error.message}`);
+    }
+    return filePath;
+  }
+
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase || !userId || tradeRates.length === 0) return;
 
-    // Prevent duplicate trades
+    const parsedAge = Number(age);
+    if (!parsedAge || parsedAge < 18) {
+      setBanner("You must be at least 18 years old to register as a TradeLink pro.");
+      return;
+    }
+
     const uniqueTrades = new Set(tradeRates.map((tr) => tr.trade));
     if (uniqueTrades.size !== tradeRates.length) {
       setBanner("Please select each trade only once.");
       return;
     }
 
+    // Require both photos on initial application (or if not already uploaded)
+    if (!profile?.id_document_url && !idFile) {
+      setBanner("Please upload a clear photo of your Driver's License or Government ID.");
+      return;
+    }
+    if (!profile?.selfie_url && !selfieFile) {
+      setBanner("Please upload a clear photo of yourself.");
+      return;
+    }
+
     setSavingProfile(true);
     setBanner(null);
 
-    const primaryTrade = tradeRates[0].trade;
-    const startingRate = Math.min(...tradeRates.map((tr) => Number(tr.hourly_rate) || 65));
+    try {
+      let idDocPath = profile?.id_document_url || "";
+      let selfiePath = profile?.selfie_url || "";
 
-    const payload = {
-      id: userId,
-      full_name: fullName.trim(),
-      trade: primaryTrade,
-      service_area: serviceArea.trim(),
-      hourly_rate: startingRate,
-      years_experience: Number(yearsExp) || 1,
-      bio: bio.trim(),
-      trade_rates: tradeRates,
-      is_verified: profile?.is_verified ?? false,
-    };
-
-    const { data, error } = await supabase
-      .from("worker_profiles")
-      .upsert(payload)
-      .select()
-      .single();
-
-    setSavingProfile(false);
-
-    if (error) {
-      setBanner(`Error saving pro profile: ${error.message}`);
-    } else if (data) {
-      setProfile({ ...data, trade_rates: tradeRates });
-      setEditingProfile(false);
-      setBanner("Pro profile & hourly rates saved!");
-
-      if (jobs.length === 0) {
-        const { data: jobsData } = await supabase
-          .from("repair_jobs")
-          .select("*")
-          .eq("status", "open")
-          .order("created_at", { ascending: false });
-        if (jobsData) setJobs(jobsData);
+      if (idFile) {
+        const uploadedId = await uploadVerificationPhoto(userId, idFile, "id");
+        if (uploadedId) idDocPath = uploadedId;
       }
+
+      if (selfieFile) {
+        const uploadedSelfie = await uploadVerificationPhoto(userId, selfieFile, "selfie");
+        if (uploadedSelfie) selfiePath = uploadedSelfie;
+      }
+
+      const primaryTrade = tradeRates[0].trade;
+      const startingRate = Math.min(...tradeRates.map((tr) => Number(tr.hourly_rate) || 65));
+
+      const payload = {
+        id: userId,
+        full_name: fullName.trim(),
+        age: parsedAge,
+        phone: phone.trim(),
+        languages: languages.trim(),
+        trade: primaryTrade,
+        service_area: serviceArea.trim(),
+        hourly_rate: startingRate,
+        years_experience: Number(yearsExp) || 1,
+        bio: bio.trim(),
+        trade_rates: tradeRates,
+        id_document_url: idDocPath,
+        selfie_url: selfiePath,
+        is_verified: profile?.is_verified ?? false,
+      };
+
+      const { data, error } = await supabase
+        .from("worker_profiles")
+        .upsert(payload)
+        .select()
+        .single();
+
+      if (error) {
+        setBanner(`Error saving pro profile: ${error.message}`);
+      } else if (data) {
+        setProfile({ ...data, trade_rates: tradeRates });
+        setEditingProfile(false);
+        setIdFile(null);
+        setSelfieFile(null);
+        setBanner(
+          "Application & verification photos submitted! An admin will review your ID to activate your Verified badge."
+        );
+
+        if (jobs.length === 0) {
+          const { data: jobsData } = await supabase
+            .from("repair_jobs")
+            .select("*")
+            .eq("status", "open")
+            .order("created_at", { ascending: false });
+          if (jobsData) setJobs(jobsData);
+        }
+      }
+    } catch (err: unknown) {
+      setBanner(err instanceof Error ? err.message : "Could not upload verification files.");
+    } finally {
+      setSavingProfile(false);
     }
   }
 
@@ -319,17 +390,17 @@ export default function WorkersPortalPage() {
     );
   }
 
-  // Onboarding OR Edit Trades & Rates Form
+  // Onboarding OR Edit Profile Form
   if (!profile || editingProfile) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-extrabold text-[#0B1F44]">
-              {profile ? "Edit Trades & Hourly Rates" : "Join TradeLink as a Pro"}
+              {profile ? "Edit Pro Profile & Verification" : "Apply as a TradeLink Pro"}
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              Add each trade you offer and set your hourly wage for each specialty.
+              Complete your contact details, trades &amp; hourly rates, and identity verification photos.
             </p>
           </div>
           {profile && (
@@ -353,17 +424,62 @@ export default function WorkersPortalPage() {
           onSubmit={handleSaveProfile}
           className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm"
         >
-          <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-              Full Name / Business Name
-            </label>
-            <input
-              required
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
-            />
+          {/* Personal & Contact Info */}
+          <div className="grid sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
+                Full Legal Name
+              </label>
+              <input
+                required
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Matches your government ID"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Age (18+)</label>
+              <input
+                required
+                type="number"
+                min="18"
+                max="99"
+                value={age}
+                onChange={(e) => setAge(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+              />
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Phone Number</label>
+              <input
+                required
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="e.g., 050-123-4567"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
+                Languages Spoken
+              </label>
+              <input
+                required
+                type="text"
+                value={languages}
+                onChange={(e) => setLanguages(e.target.value)}
+                placeholder="e.g., Hebrew, English, French, Russian"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+              />
+            </div>
           </div>
 
           {/* Multi-Trade & Per-Trade Hourly Rate Builder */}
@@ -459,6 +575,54 @@ export default function WorkersPortalPage() {
             </div>
           </div>
 
+          {/* Identity Verification Photo Uploads */}
+          <div className="space-y-4 bg-blue-50/60 border border-blue-200 rounded-2xl p-4 sm:p-5">
+            <div>
+              <h2 className="text-sm font-bold text-[#0B1F44]">Identity Verification Photos</h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Stored privately and reviewed only by TradeLink admins to verify your account.
+              </p>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="bg-white border border-slate-300 rounded-xl p-3.5 space-y-2">
+                <label className="block text-xs font-bold text-[#0B1F44]">
+                  1. Government ID / Driver&apos;s License
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  required={!profile?.id_document_url}
+                  onChange={(e) => setIdFile(e.target.files?.[0] || null)}
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#0B1F44] file:text-white hover:file:bg-blue-800"
+                />
+                {profile?.id_document_url && !idFile && (
+                  <p className="text-[11px] font-medium text-emerald-700">
+                    ID document already on file (choose file to replace)
+                  </p>
+                )}
+              </div>
+
+              <div className="bg-white border border-slate-300 rounded-xl p-3.5 space-y-2">
+                <label className="block text-xs font-bold text-[#0B1F44]">
+                  2. Clear Photo of Yourself
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  required={!profile?.selfie_url}
+                  onChange={(e) => setSelfieFile(e.target.files?.[0] || null)}
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#0B1F44] file:text-white hover:file:bg-blue-800"
+                />
+                {profile?.selfie_url && !selfieFile && (
+                  <p className="text-[11px] font-medium text-emerald-700">
+                    Profile photo already on file (choose file to replace)
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
               Bio &amp; Specialties
@@ -476,13 +640,13 @@ export default function WorkersPortalPage() {
           <button
             type="submit"
             disabled={savingProfile}
-            className="w-full bg-[#0B1F44] text-white font-semibold py-3 rounded-xl hover:bg-blue-800 transition"
+            className="w-full bg-[#0B1F44] text-white font-semibold py-3.5 rounded-xl hover:bg-blue-800 transition disabled:opacity-60"
           >
             {savingProfile
-              ? "Saving..."
+              ? "Uploading & Saving Application..."
               : profile
-              ? "Save Trades & Rates"
-              : "Activate Pro Account"}
+              ? "Save Profile Changes"
+              : "Submit Pro Application"}
           </button>
         </form>
       </div>
@@ -496,19 +660,25 @@ export default function WorkersPortalPage() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
-      {/* Pro Banner with Multi-Trade Badges */}
+      {/* Pro Banner with Multi-Trade Badges & Contact Info */}
       <section className="bg-[#0B1F44] text-white rounded-3xl p-8 flex flex-col sm:flex-row sm:items-start justify-between gap-4 shadow-sm">
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-1 rounded-full">
-              {profile.is_verified ? "Verified TradeLink Pro" : "Pending Verification"}
+              {profile.is_verified ? "Verified TradeLink Pro" : "Pending ID Verification"}
             </span>
             <span className="text-xs text-blue-200">
               {profile.service_area} &bull; {profile.years_experience} yrs exp
+              {profile.age ? ` • Age ${profile.age}` : ""}
             </span>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold">{profile.full_name}</h1>
+
+          <p className="text-xs text-blue-100">
+            {profile.phone && <>Phone: {profile.phone} &bull; </>}
+            {profile.languages && <>Languages: {profile.languages}</>}
+          </p>
 
           <div className="flex flex-wrap gap-2 pt-1">
             {displayedRates.map((tr) => (
@@ -527,7 +697,7 @@ export default function WorkersPortalPage() {
           onClick={() => setEditingProfile(true)}
           className="bg-white text-[#0B1F44] text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-50 transition shrink-0"
         >
-          Edit Trades &amp; Rates
+          Edit Profile &amp; Rates
         </button>
       </section>
 
