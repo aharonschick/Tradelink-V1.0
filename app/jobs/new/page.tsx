@@ -38,6 +38,8 @@ export default function NewJobPage() {
   const [serviceArea, setServiceArea] = useState("");
   const [urgency, setUrgency] = useState("standard");
   const [preferredTime, setPreferredTime] = useState("");
+  const [propertyType, setPropertyType] = useState("Apartment / Condo");
+  const [materialsProvided, setMaterialsProvided] = useState("Pro supplies parts");
   const [description, setDescription] = useState("");
 
   // 3 clean modes: "auto_select" | "search_workers" | "bidding"
@@ -129,7 +131,6 @@ export default function NewJobPage() {
         if (a.is_verified !== b.is_verified) return a.is_verified ? -1 : 1;
         return (b.years_experience || 0) - (a.years_experience || 0);
       }
-      // Default: "experience"
       return (b.years_experience || 0) - (a.years_experience || 0);
     });
 
@@ -193,6 +194,8 @@ export default function NewJobPage() {
       service_area: serviceArea.trim(),
       urgency,
       preferred_time: preferredTime.trim() || "Flexible / Any time",
+      property_type: propertyType,
+      materials_provided: materialsProvided,
       description: description.trim(),
       match_mode: matchMode,
       status: initialStatus,
@@ -236,7 +239,7 @@ export default function NewJobPage() {
       <div>
         <h1 className="text-3xl font-extrabold text-[#0B1F44]">Find Help for a Repair</h1>
         <p className="text-slate-600 mt-1 text-sm">
-          Enter a general service area only—never include your street address in public listings.
+          Enter a general service area only—never include your exact street address in public listings.
         </p>
       </div>
 
@@ -314,7 +317,7 @@ export default function NewJobPage() {
               type="text"
               value={serviceArea}
               onChange={(e) => setServiceArea(e.target.value)}
-              placeholder="e.g., Northside / Downtown"
+              placeholder="e.g., Rehavia / City Center"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
             />
           </div>
@@ -341,9 +344,37 @@ export default function NewJobPage() {
               type="text"
               value={preferredTime}
               onChange={(e) => setPreferredTime(e.target.value)}
-              placeholder="e.g., Tomorrow morning 9am–12pm, or Weekends"
+              placeholder="e.g., Tomorrow morning 9am–12pm, or Weekdays"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
             />
+          </div>
+        </div>
+
+        {/* Property Type & Materials */}
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Property Type</label>
+            <select
+              value={propertyType}
+              onChange={(e) => setPropertyType(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
+            >
+              <option>Apartment / Condo</option>
+              <option>Private House</option>
+              <option>Office / Commercial</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Parts &amp; Materials</label>
+            <select
+              value={materialsProvided}
+              onChange={(e) => setMaterialsProvided(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
+            >
+              <option>Pro supplies parts</option>
+              <option>I already have the parts</option>
+              <option>Need pro advice first</option>
+            </select>
           </div>
         </div>
 
@@ -398,7 +429,6 @@ export default function NewJobPage() {
             </button>
           </div>
 
-          {/* Conditional Sub-Panel: Auto-Select Info */}
           {matchMode === "auto_select" && (
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <p className="text-slate-700">
@@ -411,7 +441,6 @@ export default function NewJobPage() {
             </div>
           )}
 
-          {/* Conditional Sub-Panel: Search Workers */}
           {matchMode === "search_workers" && (
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
               <input
@@ -475,7 +504,7 @@ export default function NewJobPage() {
             rows={5}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe the repair needed, access notes, and any helpful context..."
+            placeholder="Describe the repair needed, symptoms, and any helpful context..."
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />
         </div>
