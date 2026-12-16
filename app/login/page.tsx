@@ -48,7 +48,7 @@ export default function LoginPage() {
       }
 
       if (data.session) {
-        router.push(accountRole === "worker" ? "/workers" : "/dashboard");
+        router.push(accountRole === "worker" ? "/workers/apply" : "/dashboard");
         router.refresh();
       } else {
         setMessage({
@@ -84,7 +84,7 @@ export default function LoginPage() {
           </h1>
           <p className="text-xs text-slate-500">
             {mode === "signup"
-              ? "Hire verified local pros or offer your trade services."
+              ? "Hire verified local pros or apply as a tradesperson."
               : "Sign in to manage your repair jobs, quotes, and messages."}
           </p>
         </div>
@@ -124,7 +124,6 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "signup" && (
             <>
-              {/* Account Role Selector */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[#0B1F44]">I am joining as a:</label>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -216,7 +215,7 @@ export default function LoginPage() {
               ? "Please wait..."
               : mode === "signup"
               ? accountRole === "worker"
-                ? "Create Pro Account & Set Rates"
+                ? "Continue to Pro Application \u2192"
                 : "Create Homeowner Account"
               : "Sign In"}
           </button>
