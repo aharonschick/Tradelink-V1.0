@@ -91,25 +91,26 @@ export default function DashboardPage() {
         setDisplayName(fallbackName);
       }
 
-      // 1. Fetch homeowner's repair_jobs
-      const { data: jobData } = await supabase
+      // Use select("*") so missing optional columns never break the query
+      const { data: jobData, error: jobsError } = await supabase
         .from("repair_jobs")
-        .select(
-          "id, title, trade, service_area, urgency, preferred_time, match_mode, description, status, assigned_worker_id, created_at"
-        )
+        .select("*")
         .eq("homeowner_id", user.id)
         .order("created_at", { ascending: false })
         .limit(20);
 
+      if (jobsError && isMounted) {
+        setStatusBanner(`Could not load your jobs: ${jobsError.message}`);
+      }
+
       const loadedJobs: JobItem[] = jobData || [];
       if (isMounted) setJobs(loadedJobs);
 
-      // 2. Fetch bids & worker summaries (both bidders and directly assigned workers)
       if (loadedJobs.length > 0) {
         const jobIds = loadedJobs.map((j) => j.id);
         const { data: bidsData } = await supabase
           .from("job_bids")
-          .select("id, job_id, worker_id, amount, note, status, created_at")
+          .select("*")
           .in("job_id", jobIds)
           .order("created_at", { ascending: false });
 
@@ -270,7 +271,6 @@ export default function DashboardPage() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
-      {/* Greeting Banner */}
       <section className="bg-gradient-to-r from-[#0B1F44] to-blue-800 text-white rounded-3xl p-8 shadow-sm space-y-1.5">
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
           {displayName ? `Hi, ${displayName}, how can I help you?` : "Welcome back, how can I help you?"}
@@ -280,7 +280,6 @@ export default function DashboardPage() {
         </p>
       </section>
 
-      {/* Quick Action Cards */}
       <section className="grid sm:grid-cols-2 gap-5">
         <Link
           href="/jobs/new"
@@ -323,7 +322,6 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Your Active Jobs, Quotes & Direct Messages */}
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#0B1F44]">Your Repair Requests</h2>
@@ -364,7 +362,6 @@ export default function DashboardPage() {
                   key={job.id}
                   className="border border-slate-300 rounded-2xl p-5 sm:p-6 space-y-4 bg-[#F3F2EE]/40"
                 >
-                  {/* Job Header */}
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -396,7 +393,6 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  {/* Worker Bids Section */}
                   {jobBids.length === 0 && !assignedPro ? (
                     <div className="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-500">
                       Waiting for local pros to review your scope and submit quotes.
@@ -472,7 +468,6 @@ export default function DashboardPage() {
                     )
                   )}
 
-                  {/* Direct In-App Messaging Bar */}
                   <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
                     <span className="text-xs text-slate-500 capitalize">
                       Mode: {(job.match_mode || "bidding").replace("_", " ")}
