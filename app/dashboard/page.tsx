@@ -58,6 +58,58 @@ interface JobItem {
   created_at: string;
 }
 
+const ALL_TRADES = [
+  "Plumbing",
+  "Electrical",
+  "Carpentry",
+  "HVAC",
+  "General Repair",
+  "Cleaning",
+  "Junk Removal",
+  "Roofing",
+  "Painting",
+  "Installation",
+  "Moving",
+  "Delivery",
+  "Waiter",
+  "Assembly",
+  "Landscaping",
+];
+
+function getUrgencyVisuals(level?: string) {
+  if (level === "emergency") {
+    return {
+      border: "border-l-4 border-l-red-600 border-slate-300",
+      badge: "bg-red-50 border-red-200 text-red-700",
+      dot: "bg-red-600 animate-ping",
+      label: "Emergency",
+    };
+  }
+  if (level === "urgent") {
+    return {
+      border: "border-l-4 border-l-amber-500 border-slate-300",
+      badge: "bg-amber-50 border-amber-200 text-amber-800",
+      dot: "bg-amber-500",
+      label: "Urgent",
+    };
+  }
+  return {
+    border: "border-l-4 border-l-[#0B1F44] border-slate-300",
+    badge: "bg-slate-100 border-slate-200 text-slate-700",
+    dot: "bg-blue-600",
+    label: "Standard",
+  };
+}
+
+function formatTimeAgo(isoDate?: string) {
+  if (!isoDate) return "Recently";
+  const diffMins = Math.max(1, Math.floor((Date.now() - new Date(isoDate).getTime()) / 60000));
+  if (diffMins < 60) return `${diffMins}m ago`;
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  return `${Math.floor(diffHours / 24)}d ago`;
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [userId, setUserId] = useState<string>("");
@@ -289,7 +341,6 @@ export default function DashboardPage() {
       return;
     }
 
-    // Mark job status as completed
     await supabase
       .from("repair_jobs")
       .update({ status: "completed" })
@@ -411,16 +462,6 @@ export default function DashboardPage() {
     }
   }
 
-  const urgencyBadge = (level?: string) => {
-    if (level === "emergency") {
-      return "bg-red-50 border-red-200 text-red-700";
-    }
-    if (level === "urgent") {
-      return "bg-amber-50 border-amber-200 text-amber-800";
-    }
-    return "bg-slate-100 border-slate-200 text-slate-700";
-  };
-
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
       <section className="bg-gradient-to-r from-[#0B1F44] to-blue-800 text-white rounded-3xl p-8 shadow-sm space-y-1.5">
@@ -511,41 +552,30 @@ export default function DashboardPage() {
               const isEditing = editingJobId === job.id;
               const isReviewing = reviewingJobId === job.id;
               const thread = messagesByJob[job.id] || [];
+              const urg = getUrgencyVisuals(job.urgency);
 
               return (
                 <div
                   key={job.id}
-                  className="border border-slate-300 rounded-2xl p-5 sm:p-6 space-y-4 bg-[#F3F2EE]/40"
+                  className={`border rounded-2xl p-5 sm:p-6 space-y-4 bg-white shadow-sm hover:shadow-md transition ${urg.border}`}
                 >
-                  {/* Header Row */}
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-lg font-bold text-[#0B1F44]">{job.title}</h3>
-                        <span
-                          className={`text-[11px] font-semibold uppercase px-2.5 py-0.5 rounded-full border ${urgencyBadge(
-                            job.urgency
-                          )}`}
-                        >
-                          {job.urgency || "standard"}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-600">
-                        {job.trade} &bull; {job.service_area} &bull;{" "}
-                        <strong>Time:</strong> {job.preferred_time || "Flexible"}
-                      </p>
-                      <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-slate-600">
-                        {job.property_type && (
-                          <span className="bg-white border border-slate-200 px-2 py-0.5 rounded-md">
-                            {job.property_type}
-                          </span>
-                        )}
-                        {job.materials_provided && (
-                          <span className="bg-white border border-slate-200 px-2 py-0.5 rounded-md">
-                            {job.materials_provided}
-                          </span>
-                        )}
-                      </div>
+                  {/* Visual Sticker Top Row */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="bg-[#0B1F44] text-white text-xs font-bold px-3 py-1 rounded-lg">
+                        {job.trade}
+                      </span>
+
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase px-2.5 py-1 rounded-lg border ${urg.badge}`}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${urg.dot}`} />
+                        {urg.label}
+                      </span>
+
+                      <span className="bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold uppercase px-3 py-1 rounded-lg">
+                        {(job.status || "open").replace("_", " ")}
+                      </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -554,74 +584,118 @@ export default function DashboardPage() {
                           Assigned: {assignedPro.full_name}
                         </span>
                       )}
-
-                      <span className="bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold uppercase px-3 py-1 rounded-full">
-                        {(job.status || "open").replace("_", " ")}
+                      <span className="text-xs font-medium text-slate-400">
+                        Posted {formatTimeAgo(job.created_at)}
                       </span>
                     </div>
                   </div>
+
+                  {/* Title */}
+                  <div>
+                    <h3 className="text-lg font-extrabold text-[#0B1F44] leading-snug">
+                      {job.title}
+                    </h3>
+                  </div>
+
+                  {/* 2x2 Visual Spec Grid */}
+                  {!isEditing && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F3F2EE]/80 border border-slate-200/80 rounded-xl p-3.5 text-xs">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Location
+                        </p>
+                        <p className="font-bold text-[#0B1F44] truncate mt-0.5">
+                          {job.service_area}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Preferred Time
+                        </p>
+                        <p className="font-bold text-[#0B1F44] truncate mt-0.5">
+                          {job.preferred_time || "Flexible"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Property
+                        </p>
+                        <p className="font-semibold text-slate-700 truncate mt-0.5">
+                          {job.property_type || "Apartment / Condo"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Materials
+                        </p>
+                        <p className="font-semibold text-slate-700 truncate mt-0.5">
+                          {job.materials_provided || "Pro supplies parts"}
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Inline Edit Form */}
                   {isEditing ? (
                     <form
                       onSubmit={(e) => handleSaveEdit(e, job.id)}
-                      className="bg-white border border-blue-300 rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm"
+                      className="bg-slate-50 border border-blue-300 rounded-2xl p-4 sm:p-5 space-y-4"
                     >
                       <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
                         Editing Repair Request
                       </p>
 
                       <div>
-                        <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Job Title</label>
+                        <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                          Job Title
+                        </label>
                         <input
                           required
                           type="text"
                           value={editForm.title}
                           onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
                         />
                       </div>
 
                       <div className="grid sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Trade</label>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                            Trade
+                          </label>
                           <select
                             value={editForm.trade}
                             onChange={(e) => setEditForm({ ...editForm, trade: e.target.value })}
                             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
                           >
-                            <option>Plumbing</option>
-                            <option>Electrical</option>
-                            <option>Carpentry</option>
-                            <option>HVAC</option>
-                            <option>General Repair</option>
-                            <option>Cleaning</option>
-                            <option>Junk Removal</option>
-                            <option>Roofing</option>
-                            <option>Painting</option>
-                            <option>Installation</option>
-                            <option>Moving</option>
-                            <option>Delivery</option>
-                            <option>Waiter</option>
-                            <option>Assembly</option>
-                            <option>Landscaping</option>
+                            {ALL_TRADES.map((t) => (
+                              <option key={t} value={t}>
+                                {t}
+                              </option>
+                            ))}
                           </select>
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Service Area</label>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                            Service Area
+                          </label>
                           <input
                             required
                             type="text"
                             value={editForm.service_area}
-                            onChange={(e) => setEditForm({ ...editForm, service_area: e.target.value })}
-                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                            onChange={(e) =>
+                              setEditForm({ ...editForm, service_area: e.target.value })
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
                           />
                         </div>
                       </div>
 
                       <div className="grid sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Urgency</label>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                            Urgency
+                          </label>
                           <select
                             value={editForm.urgency}
                             onChange={(e) => setEditForm({ ...editForm, urgency: e.target.value })}
@@ -633,23 +707,31 @@ export default function DashboardPage() {
                           </select>
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Preferred Time</label>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                            Preferred Time
+                          </label>
                           <input
                             required
                             type="text"
                             value={editForm.preferred_time}
-                            onChange={(e) => setEditForm({ ...editForm, preferred_time: e.target.value })}
-                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                            onChange={(e) =>
+                              setEditForm({ ...editForm, preferred_time: e.target.value })
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
                           />
                         </div>
                       </div>
 
                       <div className="grid sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Property Type</label>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                            Property Type
+                          </label>
                           <select
                             value={editForm.property_type}
-                            onChange={(e) => setEditForm({ ...editForm, property_type: e.target.value })}
+                            onChange={(e) =>
+                              setEditForm({ ...editForm, property_type: e.target.value })
+                            }
                             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
                           >
                             <option>Apartment / Condo</option>
@@ -658,10 +740,14 @@ export default function DashboardPage() {
                           </select>
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Parts &amp; Materials</label>
+                          <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                            Parts &amp; Materials
+                          </label>
                           <select
                             value={editForm.materials_provided}
-                            onChange={(e) => setEditForm({ ...editForm, materials_provided: e.target.value })}
+                            onChange={(e) =>
+                              setEditForm({ ...editForm, materials_provided: e.target.value })
+                            }
                             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
                           >
                             <option>Pro supplies parts</option>
@@ -672,13 +758,17 @@ export default function DashboardPage() {
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Work Scope &amp; Details</label>
+                        <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                          Work Scope &amp; Details
+                        </label>
                         <textarea
                           required
                           rows={4}
                           value={editForm.description}
-                          onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, description: e.target.value })
+                          }
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
                         />
                       </div>
 
@@ -695,7 +785,7 @@ export default function DashboardPage() {
                           <button
                             type="button"
                             onClick={() => setEditingJobId(null)}
-                            className="text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-xl transition"
+                            className="text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 px-4 py-2 rounded-xl transition"
                           >
                             Cancel
                           </button>
@@ -712,7 +802,7 @@ export default function DashboardPage() {
                   ) : (
                     <>
                       {job.description && (
-                        <p className="text-sm text-slate-700 whitespace-pre-line bg-white border border-slate-200 rounded-xl p-4">
+                        <p className="text-sm text-slate-700 whitespace-pre-line">
                           {job.description}
                         </p>
                       )}
@@ -742,7 +832,7 @@ export default function DashboardPage() {
                       {isReviewing && job.assigned_worker_id && (
                         <form
                           onSubmit={(e) => handleSubmitReview(e, job)}
-                          className="bg-white border border-amber-300 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm"
+                          className="bg-amber-50/40 border border-amber-300 rounded-2xl p-4 sm:p-5 space-y-3"
                         >
                           <p className="text-xs font-bold uppercase tracking-wider text-[#0B1F44]">
                             Rate {assignedPro?.full_name || "Your Pro"} &amp; Complete Job
@@ -779,7 +869,7 @@ export default function DashboardPage() {
                               value={reviewComment}
                               onChange={(e) => setReviewComment(e.target.value)}
                               placeholder="Share how punctual, polite, and thorough the pro was..."
-                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-[#0B1F44]"
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0B1F44]"
                             />
                           </div>
 
@@ -787,7 +877,7 @@ export default function DashboardPage() {
                             <button
                               type="button"
                               onClick={() => setReviewingJobId(null)}
-                              className="text-xs font-semibold text-slate-600 bg-slate-100 px-3.5 py-2 rounded-xl"
+                              className="text-xs font-semibold text-slate-600 bg-white border border-slate-300 px-3.5 py-2 rounded-xl"
                             >
                               Cancel
                             </button>
@@ -804,7 +894,7 @@ export default function DashboardPage() {
 
                       {/* Worker Bids Section */}
                       {jobBids.length === 0 && !assignedPro ? (
-                        <div className="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-500">
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-500">
                           Waiting for local pros to review your scope and submit quotes.
                         </div>
                       ) : (
@@ -824,7 +914,7 @@ export default function DashboardPage() {
                                   className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                                     isAccepted
                                       ? "bg-emerald-50/70 border-emerald-300"
-                                      : "bg-white border-slate-200"
+                                      : "bg-slate-50 border-slate-200"
                                   }`}
                                 >
                                   <div className="space-y-1">
@@ -839,17 +929,20 @@ export default function DashboardPage() {
                                       )}
                                       {bid.worker && (
                                         <span className="text-xs text-slate-500">
-                                          &bull; {bid.worker.years_experience} yrs exp (${bid.worker.hourly_rate}/hr)
+                                          &bull; {bid.worker.years_experience} yrs exp ($
+                                          {bid.worker.hourly_rate}/hr)
                                         </span>
                                       )}
                                     </div>
                                     <p className="text-sm text-slate-600">{bid.note}</p>
                                   </div>
 
-                                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
+                                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200">
                                     <div className="text-left sm:text-right">
                                       <p className="text-xs text-slate-500">Quote</p>
-                                      <p className="text-lg font-extrabold text-[#0B1F44]">${bid.amount}</p>
+                                      <p className="text-lg font-extrabold text-[#0B1F44]">
+                                        ${bid.amount}
+                                      </p>
                                     </div>
 
                                     {isAccepted ? (
@@ -880,8 +973,8 @@ export default function DashboardPage() {
                     </>
                   )}
 
-                  {/* Action Bar: Leave Review + Edit Job + Direct Messaging */}
-                  <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  {/* Action Bar */}
+                  <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-slate-500 capitalize">
                       Mode: {(job.match_mode || "bidding").replace("_", " ")}
                     </span>
@@ -920,7 +1013,7 @@ export default function DashboardPage() {
                   </div>
 
                   {isChatOpen && (
-                    <div className="bg-white border border-slate-300 rounded-2xl p-4 space-y-3">
+                    <div className="bg-slate-50 border border-slate-300 rounded-2xl p-4 space-y-3">
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                         Job Messages
                       </p>
@@ -942,7 +1035,7 @@ export default function DashboardPage() {
                                   className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-xs ${
                                     isMine
                                       ? "bg-[#0B1F44] text-white"
-                                      : "bg-slate-100 text-[#0B1F44]"
+                                      : "bg-white border border-slate-200 text-[#0B1F44]"
                                   }`}
                                 >
                                   <p>{msg.body}</p>
@@ -967,7 +1060,7 @@ export default function DashboardPage() {
                             }))
                           }
                           placeholder="Write a message to your pro..."
-                          className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs text-[#0B1F44]"
+                          className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0B1F44]"
                         />
                         <button
                           type="submit"
