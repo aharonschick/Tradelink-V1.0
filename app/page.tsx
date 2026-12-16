@@ -1,9 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DEMO_JOBS, DEMO_WORKERS } from "@/lib/demoData";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+
+type RepairJob = {
+  id: string;
+  title: string;
+  trade: string;
+  service_area: string;
+  description: string;
+  match_mode: string;
+  status: string;
+  created_at?: string;
+};
+
+type WorkerProfile = {
+  id: string;
+  full_name: string;
+  trade: string;
+  service_area: string;
+  hourly_rate: number;
+  years_experience: number;
+  bio: string;
+  is_verified?: boolean;
+};
 
 function WalkingBob() {
   return (
@@ -56,32 +78,91 @@ function WalkingBob() {
 export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTrade, setSelectedTrade] = useState("All");
+  const [jobs, setJobs] = useState<RepairJob[]>(DEMO_JOBS);
+  const [workers, setWorkers] = useState<WorkerProfile[]>(DEMO_WORKERS);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    async function loadLiveMarketplaceData() {
+      try {
+        const [jobsResponse, workersResponse] = await Promise.all([
+          supabase
+            .from("repair_jobs")
+            .select("*")
+            .eq("status", "open")
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("worker_profiles")
+            .select("*")
+            .eq("is_verified", true)
+            .order("created_at", { ascending: false }),
+        ]);
+
+        if (!isMounted) return;
+
+        if (!jobsResponse.error && jobsResponse.data && jobsResponse.data.length > 0) {
+          setJobs(jobsResponse.data);
+        }
+
+        if (!workersResponse.error && workersResponse.data && workersResponse.data.length > 0) {
+          setWorkers(workersResponse.data);
+        }
+      } catch (err) {
+        console.error("Error loading TradeLink marketplace data:", err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+
+    loadLiveMarketplaceData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const trades = ["All", "Plumbing", "Electrical", "Carpentry", "HVAC", "General Repair"];
 
-  const filteredJobs = DEMO_JOBS.filter((job) => {
+  const filteredJobs = jobs.filter((job) => {
+    const trade = job.trade || "";
+    const title = job.title || "";
+    const description = job.description || "";
+    const serviceArea = job.service_area || "";
+
     const matchesTrade =
       selectedTrade === "All" ||
-      job.trade.toLowerCase().includes(selectedTrade.toLowerCase());
+      trade.toLowerCase().includes(selectedTrade.toLowerCase());
     const matchesQuery =
       !searchQuery.trim() ||
-      job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.service_area.toLowerCase().includes(searchQuery.toLowerCase());
+      title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      serviceArea.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesTrade && matchesQuery;
   });
 
-  const filteredWorkers = DEMO_WORKERS.filter((worker) => {
+  const filteredWorkers = workers.filter((worker) => {
+    const trade = worker.trade || "";
+    const fullName = worker.full_name || "";
+    const serviceArea = worker.service_area || "";
+    const bio = worker.bio || "";
+
     const matchesTrade =
       selectedTrade === "All" ||
-      worker.trade.toLowerCase().includes(selectedTrade.toLowerCase());
+      trade.toLowerCase().includes(selectedTrade.toLowerCase());
     const matchesQuery =
       !searchQuery.trim() ||
-      worker.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      worker.trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      worker.service_area.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      worker.bio.toLowerCase().includes(searchQuery.toLowerCase());
+      fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      serviceArea.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      bio.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesTrade && matchesQuery;
   });
 
@@ -184,7 +265,9 @@ export default function HomePage() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-2xl font-bold text-[#0B1F44]">Open Repair Requests</h2>
-            <p className="text-sm text-slate-500">Recent homeowner jobs looking for local pros</p>
+            <p className="text-sm text-slate-500">
+              {loading ? "Loading live requests..." : "Recent homeowner jobs looking for local pros"}
+            </p>
           </div>
           <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
             + Find Help
@@ -215,9 +298,11 @@ export default function HomePage() {
                 <h3 className="text-lg font-bold text-[#0B1F44]">{job.title}</h3>
                 <p className="text-sm text-slate-600">{job.description}</p>
                 <div className="pt-3 flex items-center justify-between text-xs text-slate-500 border-t border-slate-200">
-                  <span className="capitalize">Mode: {job.match_mode.replace("_", " ")}</span>
+                  <span className="capitalize">
+                    Mode: {(job.match_mode || "quotes").replace("_", " ")}
+                  </span>
                   <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-semibold uppercase">
-                    {job.status}
+                    {job.status || "open"}
                   </span>
                 </div>
               </div>
