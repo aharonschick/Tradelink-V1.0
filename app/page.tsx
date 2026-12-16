@@ -5,15 +5,9 @@ import Link from "next/link";
 import { DEMO_JOBS, DEMO_WORKERS } from "@/lib/demoData";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
-type RepairJob = {
-  id: string;
-  title: string;
+type TradeRate = {
   trade: string;
-  service_area: string;
-  description: string;
-  match_mode: string;
-  status: string;
-  created_at?: string;
+  hourly_rate: number;
 };
 
 type WorkerProfile = {
@@ -23,8 +17,11 @@ type WorkerProfile = {
   service_area: string;
   hourly_rate: number;
   years_experience: number;
+  languages?: string;
+  avatar_url?: string;
   bio: string;
   is_verified?: boolean;
+  trade_rates?: TradeRate[];
 };
 
 function WalkingBob() {
@@ -78,52 +75,33 @@ function WalkingBob() {
 export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTrade, setSelectedTrade] = useState("All");
-  const [jobs, setJobs] = useState<RepairJob[]>(DEMO_JOBS);
   const [workers, setWorkers] = useState<WorkerProfile[]>(DEMO_WORKERS);
-  const [loading, setLoading] = useState(isSupabaseConfigured);
+  const [expandedWorkerId, setExpandedWorkerId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) {
-      setLoading(false);
-      return;
-    }
+    if (!isSupabaseConfigured || !supabase) return;
 
     const client = supabase;
     let isMounted = true;
 
-    async function loadLiveMarketplaceData() {
+    async function loadVerifiedPros() {
       try {
-        const [jobsResponse, workersResponse] = await Promise.all([
-          client
-            .from("repair_jobs")
-            .select("*")
-            .eq("status", "open")
-            .order("created_at", { ascending: false }),
-          client
-            .from("worker_profiles")
-            .select("*")
-            .eq("is_verified", true)
-            .order("created_at", { ascending: false }),
-        ]);
+        const { data, error } = await client
+          .from("worker_profiles")
+          .select("*")
+          .eq("is_verified", true)
+          .order("created_at", { ascending: false });
 
         if (!isMounted) return;
-
-        if (!jobsResponse.error && jobsResponse.data && jobsResponse.data.length > 0) {
-          setJobs(jobsResponse.data);
-        }
-
-        if (!workersResponse.error && workersResponse.data && workersResponse.data.length > 0) {
-          setWorkers(workersResponse.data);
+        if (!error && data && data.length > 0) {
+          setWorkers(data);
         }
       } catch (err) {
-        console.error("Error loading TradeLink marketplace data:", err);
-      } finally {
-        if (isMounted) setLoading(false);
+        console.error("Error loading verified pros:", err);
       }
     }
 
-    loadLiveMarketplaceData();
-
+    loadVerifiedPros();
     return () => {
       isMounted = false;
     };
@@ -131,52 +109,47 @@ export default function HomePage() {
 
   const trades = ["All", "Plumbing", "Electrical", "Carpentry", "HVAC", "General Repair"];
 
-  const filteredJobs = jobs.filter((job) => {
-    const trade = job.trade || "";
-    const title = job.title || "";
-    const description = job.description || "";
-    const serviceArea = job.service_area || "";
-
+  const filteredExamples = DEMO_JOBS.filter((job) => {
     const matchesTrade =
       selectedTrade === "All" ||
-      trade.toLowerCase().includes(selectedTrade.toLowerCase());
+      job.trade.toLowerCase().includes(selectedTrade.toLowerCase());
     const matchesQuery =
       !searchQuery.trim() ||
-      title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      serviceArea.toLowerCase().includes(searchQuery.toLowerCase());
+      job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      job.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      job.trade.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesTrade && matchesQuery;
   });
 
   const filteredWorkers = workers.filter((worker) => {
-    const trade = worker.trade || "";
+    const allWorkerTrades =
+      Array.isArray(worker.trade_rates) && worker.trade_rates.length > 0
+        ? worker.trade_rates.map((tr) => tr.trade)
+        : [worker.trade || ""];
+
     const fullName = worker.full_name || "";
     const serviceArea = worker.service_area || "";
+    const langs = worker.languages || "";
     const bio = worker.bio || "";
 
     const matchesTrade =
       selectedTrade === "All" ||
-      trade.toLowerCase().includes(selectedTrade.toLowerCase());
+      allWorkerTrades.some((t) => t.toLowerCase().includes(selectedTrade.toLowerCase()));
+
+    const q = searchQuery.toLowerCase().trim();
     const matchesQuery =
-      !searchQuery.trim() ||
-      fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      serviceArea.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      bio.toLowerCase().includes(searchQuery.toLowerCase());
+      !q ||
+      fullName.toLowerCase().includes(q) ||
+      allWorkerTrades.some((t) => t.toLowerCase().includes(q)) ||
+      serviceArea.toLowerCase().includes(q) ||
+      langs.toLowerCase().includes(q) ||
+      bio.toLowerCase().includes(q);
+
     return matchesTrade && matchesQuery;
   });
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10 space-y-14">
-      {!isSupabaseConfigured && (
-        <div className="bg-blue-50 border border-blue-200 text-[#0B1F44] px-4 py-3 rounded-xl text-sm">
-          <strong>Preview Mode:</strong> Showing sample listings and verified workers. Connect{" "}
-          <code className="bg-blue-100 px-1.5 py-0.5 rounded text-blue-900">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-          <code className="bg-blue-100 px-1.5 py-0.5 rounded text-blue-900">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> in Vercel to enable live accounts, jobs, and messaging.
-        </div>
-      )}
-
       {/* Hero Section */}
       <section className="bg-gradient-to-b from-white to-slate-100 border border-slate-300 rounded-3xl px-6 py-12 sm:py-16 text-center shadow-sm space-y-6">
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#0B1F44] max-w-3xl mx-auto">
@@ -210,7 +183,7 @@ export default function HomePage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="How can we help you today?"
+                placeholder="Search by trade, area, or language..."
                 className="w-full text-sm text-[#0B1F44] placeholder-slate-400 focus:outline-none bg-transparent"
               />
               {searchQuery && (
@@ -250,66 +223,14 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Secondary Action Link */}
         <div className="pt-1">
           <Link
-            href="/login"
+            href="/workers"
             className="text-sm font-semibold text-blue-700 hover:text-[#0B1F44] transition"
           >
-            Are you a skilled tradesperson? Create an Account &rarr;
+            Are you a skilled tradesperson? Open Pro Portal &rarr;
           </Link>
         </div>
-      </section>
-
-      {/* Open Repair Requests */}
-      <section className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-2xl font-bold text-[#0B1F44]">Open Repair Requests</h2>
-            <p className="text-sm text-slate-500">
-              {loading ? "Loading live requests..." : "Recent homeowner jobs looking for local pros"}
-            </p>
-          </div>
-          <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
-            + Find Help
-          </Link>
-        </div>
-
-        {filteredJobs.length === 0 ? (
-          <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">
-            No open repair requests match &ldquo;{searchQuery}&rdquo;. Try clearing your filter or{" "}
-            <Link href="/jobs/new" className="text-blue-700 font-semibold hover:underline">
-              post a new request
-            </Link>
-            .
-          </div>
-        ) : (
-          <div className="grid md:grid-cols-2 gap-6">
-            {filteredJobs.map((job) => (
-              <div
-                key={job.id}
-                className="bg-white border border-slate-300 hover:border-blue-400 rounded-2xl p-6 shadow-sm transition space-y-3"
-              >
-                <div className="flex items-center justify-between text-xs font-medium">
-                  <span className="bg-slate-100 border border-slate-200 text-[#0B1F44] font-semibold px-2.5 py-1 rounded-md">
-                    {job.trade}
-                  </span>
-                  <span className="text-slate-500">Area: {job.service_area}</span>
-                </div>
-                <h3 className="text-lg font-bold text-[#0B1F44]">{job.title}</h3>
-                <p className="text-sm text-slate-600">{job.description}</p>
-                <div className="pt-3 flex items-center justify-between text-xs text-slate-500 border-t border-slate-200">
-                  <span className="capitalize">
-                    Mode: {(job.match_mode || "quotes").replace("_", " ")}
-                  </span>
-                  <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-semibold uppercase">
-                    {job.status || "open"}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* Featured Verified Workers */}
@@ -317,7 +238,9 @@ export default function HomePage() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-2xl font-bold text-[#0B1F44]">Featured Verified Pros</h2>
-            <p className="text-sm text-slate-500">Background-reviewed local specialists ready to help</p>
+            <p className="text-sm text-slate-500">
+              Click any pro&apos;s card to view all their trades, hourly wages, and bio
+            </p>
           </div>
           <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
             Match with a Pro &rarr;
@@ -329,27 +252,170 @@ export default function HomePage() {
             No verified pros match your current search filter.
           </div>
         ) : (
-          <div className="grid md:grid-cols-3 gap-6">
-            {filteredWorkers.map((worker) => (
-              <div
-                key={worker.id}
-                className="bg-white border border-slate-300 hover:border-blue-400 rounded-2xl p-6 shadow-sm transition space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold bg-blue-50 border border-blue-200 text-blue-800 px-2.5 py-1 rounded-full">
-                    Verified {worker.trade}
-                  </span>
-                  <span className="text-sm font-bold text-[#0B1F44]">${worker.hourly_rate}/hr</span>
+          <div className="grid md:grid-cols-3 gap-6 items-start">
+            {filteredWorkers.map((worker) => {
+              const rates: TradeRate[] =
+                Array.isArray(worker.trade_rates) && worker.trade_rates.length > 0
+                  ? worker.trade_rates
+                  : [{ trade: worker.trade, hourly_rate: worker.hourly_rate }];
+
+              const isExpanded = expandedWorkerId === worker.id;
+
+              return (
+                <div
+                  key={worker.id}
+                  onClick={() => setExpandedWorkerId(isExpanded ? null : worker.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setExpandedWorkerId(isExpanded ? null : worker.id);
+                    }
+                  }}
+                  className={`cursor-pointer bg-white border rounded-2xl p-6 shadow-sm transition space-y-4 ${
+                    isExpanded
+                      ? "border-blue-700 ring-1 ring-blue-700"
+                      : "border-slate-300 hover:border-blue-400"
+                  }`}
+                >
+                  {/* Top Row: Profile Picture + Name + Location */}
+                  <div className="flex items-center gap-3.5">
+                    {worker.avatar_url ? (
+                      <img
+                        src={worker.avatar_url}
+                        alt={worker.full_name}
+                        className="w-14 h-14 rounded-2xl object-cover border border-slate-300 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-2xl bg-[#0B1F44] text-white flex items-center justify-center text-lg font-extrabold shrink-0">
+                        {(worker.full_name || "P").charAt(0).toUpperCase()}
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="text-base font-bold text-[#0B1F44] truncate">
+                          {worker.full_name}
+                        </h3>
+                        <span
+                          title="ID Verified"
+                          className="text-[10px] font-bold bg-blue-50 border border-blue-200 text-blue-700 px-2 py-0.5 rounded-full shrink-0"
+                        >
+                          Verified
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5 truncate">
+                        Location: <strong className="font-semibold">{worker.service_area}</strong>
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">
+                        Languages:{" "}
+                        <strong className="font-semibold text-slate-700">
+                          {worker.languages || "English, Hebrew"}
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Trades List */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {rates.map((r) => (
+                      <span
+                        key={r.trade}
+                        className="text-xs font-semibold bg-slate-100 border border-slate-200 text-[#0B1F44] px-2.5 py-1 rounded-lg"
+                      >
+                        {r.trade}
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Expandable Trades & Hourly Wages Breakdown */}
+                  {isExpanded ? (
+                    <div className="pt-3 border-t border-slate-200 space-y-3">
+                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Trades &amp; Hourly Wages
+                        </p>
+                        <div className="divide-y divide-slate-200">
+                          {rates.map((r) => (
+                            <div
+                              key={r.trade}
+                              className="py-1.5 flex items-center justify-between text-xs"
+                            >
+                              <span className="font-semibold text-[#0B1F44]">{r.trade}</span>
+                              <span className="font-extrabold text-blue-700">
+                                ${r.hourly_rate}/hr
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-slate-500">
+                        Experience: <strong>{worker.years_experience} years</strong>
+                      </p>
+
+                      {worker.bio && (
+                        <p className="text-xs text-slate-600 leading-relaxed">{worker.bio}</p>
+                      )}
+
+                      <div className="pt-1 flex items-center justify-between">
+                        <span className="text-[11px] text-slate-400">Click card to collapse</span>
+                        <Link
+                          href="/jobs/new"
+                          onClick={(e) => e.stopPropagation()}
+                          className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800 transition"
+                        >
+                          Request This Pro &rarr;
+                        </Link>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <span className="text-slate-500">
+                        From <strong className="text-[#0B1F44]">${worker.hourly_rate}/hr</strong>
+                      </span>
+                      <span className="font-semibold text-blue-700">
+                        View trades &amp; rates &darr;
+                      </span>
+                    </div>
+                  )}
                 </div>
-                <h3 className="text-lg font-bold text-[#0B1F44]">{worker.full_name}</h3>
-                <p className="text-xs text-slate-500">
-                  {worker.years_experience} yrs exp &bull; {worker.service_area}
-                </p>
-                <p className="text-sm text-slate-600">{worker.bio}</p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
+      </section>
+
+      {/* Popular Repair Examples */}
+      <section className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-2xl font-bold text-[#0B1F44]">Popular Repair Projects</h2>
+            <p className="text-sm text-slate-500">Examples of how homeowners use TradeLink</p>
+          </div>
+          <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
+            + Request a Repair
+          </Link>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-6">
+          {filteredExamples.map((job) => (
+            <div
+              key={job.id}
+              className="bg-white border border-slate-300 hover:border-blue-400 rounded-2xl p-6 shadow-sm transition space-y-3"
+            >
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span className="bg-slate-100 border border-slate-200 text-[#0B1F44] font-semibold px-2.5 py-1 rounded-md">
+                  {job.trade}
+                </span>
+                <span className="text-slate-500">Sample Project</span>
+              </div>
+              <h3 className="text-lg font-bold text-[#0B1F44]">{job.title}</h3>
+              <p className="text-sm text-slate-600">{job.description}</p>
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   );
