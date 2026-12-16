@@ -9,6 +9,17 @@ type TradeRate = {
   hourly_rate: number;
 };
 
+type AdminUserAccount = {
+  id: string;
+  email: string;
+  full_name: string;
+  role: "admin" | "pro" | "homeowner" | string;
+  phone: string;
+  service_area: string;
+  is_verified: boolean;
+  created_at: string;
+};
+
 type AdminJob = {
   id: string;
   homeowner_id: string;
@@ -43,8 +54,17 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [accounts, setAccounts] = useState<AdminUserAccount[]>([]);
   const [jobs, setJobs] = useState<AdminJob[]>([]);
   const [workers, setWorkers] = useState<AdminWorker[]>([]);
+  const [banner, setBanner] = useState<string | null>(null);
+
+  // User search & role filter state
+  const [userSearch, setUserSearch] = useState("");
+  const [userRoleFilter, setUserRoleFilter] = useState<"all" | "pro" | "homeowner">("all");
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+
+  // Worker ID / Selfie inspection state
   const [signedDocs, setSignedDocs] = useState<
     Record<string, { idUrl?: string; selfieUrl?: string }>
   >({});
@@ -81,7 +101,8 @@ export default function AdminDashboardPage() {
 
       if (isMounted) setAuthorized(true);
 
-      const [jobsRes, workersRes] = await Promise.all([
+      const [accountsRes, jobsRes, workersRes] = await Promise.all([
+        supabase.rpc("admin_list_users"),
         supabase
           .from("repair_jobs")
           .select("*")
@@ -93,6 +114,7 @@ export default function AdminDashboardPage() {
       ]);
 
       if (isMounted) {
+        if (accountsRes.data) setAccounts(accountsRes.data);
         if (jobsRes.data) setJobs(jobsRes.data);
         if (workersRes.data) setWorkers(workersRes.data);
         setLoading(false);
@@ -104,6 +126,32 @@ export default function AdminDashboardPage() {
       isMounted = false;
     };
   }, [router]);
+
+  async function handleDeleteUserAccount(account: AdminUserAccount) {
+    if (!supabase) return;
+    const confirmed = window.confirm(
+      `Permanently delete ${account.full_name} (${account.email}) and all of their jobs, bids, and messages?`
+    );
+    if (!confirmed) return;
+
+    setDeletingUserId(account.id);
+    setBanner(null);
+
+    const { error } = await supabase.rpc("admin_delete_user", {
+      target_user_id: account.id,
+    });
+
+    setDeletingUserId(null);
+
+    if (error) {
+      setBanner(`Could not delete account: ${error.message}`);
+    } else {
+      setAccounts((prev) => prev.filter((a) => a.id !== account.id));
+      setWorkers((prev) => prev.filter((w) => w.id !== account.id));
+      setJobs((prev) => prev.filter((j) => j.homeowner_id !== account.id));
+      setBanner(`Deleted account for ${account.full_name} (${account.email}).`);
+    }
+  }
 
   async function inspectWorkerDocs(worker: AdminWorker) {
     if (!supabase) return;
@@ -154,6 +202,9 @@ export default function AdminDashboardPage() {
       setWorkers((prev) =>
         prev.map((w) => (w.id === worker.id ? { ...w, is_verified: nextStatus } : w))
       );
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === worker.id ? { ...a, is_verified: nextStatus } : a))
+      );
     }
   }
 
@@ -187,36 +238,156 @@ export default function AdminDashboardPage() {
     );
   }
 
+  const filteredAccounts = accounts.filter((acc) => {
+    const matchesRole =
+      userRoleFilter === "all" || acc.role === userRoleFilter;
+
+    const q = userSearch.toLowerCase().trim();
+    const matchesQuery =
+      !q ||
+      (acc.full_name || "").toLowerCase().includes(q) ||
+      (acc.email || "").toLowerCase().includes(q) ||
+      (acc.phone || "").toLowerCase().includes(q) ||
+      (acc.service_area || "").toLowerCase().includes(q);
+
+    return matchesRole && matchesQuery;
+  });
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-10 space-y-10">
       <section className="bg-[#0B1F44] text-white rounded-3xl p-8 shadow-sm">
         <h1 className="text-3xl font-extrabold">TradeLink Admin Console</h1>
         <p className="text-blue-100 text-sm mt-1">
-          Inspect worker ID photos &amp; selfies, approve verified pros, and monitor all repair requests.
+          Search &amp; manage all homeowner and pro accounts, inspect worker ID photos, and monitor repair requests.
         </p>
       </section>
 
+      {banner && (
+        <div className="bg-blue-50 border border-blue-200 text-[#0B1F44] text-sm font-medium p-4 rounded-2xl">
+          {banner}
+        </div>
+      )}
+
       {/* Summary Stats */}
-      <section className="grid sm:grid-cols-3 gap-4">
+      <section className="grid sm:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Total Repair Requests</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">Total Accounts</p>
+          <p className="text-3xl font-extrabold text-[#0B1F44] mt-1">{accounts.length}</p>
+        </div>
+        <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
+          <p className="text-xs font-semibold text-slate-500 uppercase">Registered Pros</p>
+          <p className="text-3xl font-extrabold text-blue-700 mt-1">{workers.length}</p>
+        </div>
+        <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
+          <p className="text-xs font-semibold text-slate-500 uppercase">Total Jobs</p>
           <p className="text-3xl font-extrabold text-[#0B1F44] mt-1">{jobs.length}</p>
         </div>
         <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
           <p className="text-xs font-semibold text-slate-500 uppercase">Open Jobs</p>
-          <p className="text-3xl font-extrabold text-blue-700 mt-1">
+          <p className="text-3xl font-extrabold text-emerald-700 mt-1">
             {jobs.filter((j) => j.status === "open").length}
           </p>
         </div>
-        <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Registered Pros</p>
-          <p className="text-3xl font-extrabold text-[#0B1F44] mt-1">{workers.length}</p>
+      </section>
+
+      {/* Searchable All Pro & Homeowner Accounts Directory */}
+      <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-[#0B1F44]">
+              All Pro &amp; Homeowner Accounts ({filteredAccounts.length})
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Search by name, email, phone, or neighborhood and remove accounts if needed.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start">
+            {(["all", "pro", "homeowner"] as const).map((roleTab) => (
+              <button
+                key={roleTab}
+                type="button"
+                onClick={() => setUserRoleFilter(roleTab)}
+                className={`px-3 py-1.5 rounded-lg capitalize transition ${
+                  userRoleFilter === roleTab
+                    ? "bg-white text-[#0B1F44] shadow-sm"
+                    : "text-slate-600 hover:text-[#0B1F44]"
+                }`}
+              >
+                {roleTab === "all" ? "All" : roleTab === "pro" ? "Pros" : "Homeowners"}
+              </button>
+            ))}
+          </div>
         </div>
+
+        <input
+          type="text"
+          value={userSearch}
+          onChange={(e) => setUserSearch(e.target.value)}
+          placeholder="Search accounts by name, email, phone number, or service area..."
+          className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-[#0B1F44]"
+        />
+
+        {filteredAccounts.length === 0 ? (
+          <p className="text-sm text-slate-500 py-4 text-center">
+            No user accounts match your current search filter.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-200">
+            {filteredAccounts.map((acc) => (
+              <div
+                key={acc.id}
+                className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-bold text-sm text-[#0B1F44]">{acc.full_name}</p>
+                    <span
+                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                        acc.role === "admin"
+                          ? "bg-purple-50 text-purple-700 border-purple-200"
+                          : acc.role === "pro"
+                          ? "bg-blue-50 text-blue-700 border-blue-200"
+                          : "bg-slate-100 text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      {acc.role}
+                    </span>
+                    {acc.role === "pro" && acc.is_verified && (
+                      <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        ID Verified
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    {acc.email}
+                    {acc.phone ? ` • Phone: ${acc.phone}` : ""}
+                    {acc.service_area ? ` • Area: ${acc.service_area}` : ""}
+                    {acc.created_at
+                      ? ` • Joined ${new Date(acc.created_at).toLocaleDateString()}`
+                      : ""}
+                  </p>
+                </div>
+
+                {acc.role !== "admin" && (
+                  <button
+                    type="button"
+                    disabled={deletingUserId === acc.id}
+                    onClick={() => handleDeleteUserAccount(acc)}
+                    className="self-start sm:self-center text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-3.5 py-2 rounded-xl transition disabled:opacity-50"
+                  >
+                    {deletingUserId === acc.id ? "Deleting..." : "Delete Account"}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Worker Verification Management */}
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
-        <h2 className="text-xl font-bold text-[#0B1F44]">Tradespeople Applications &amp; Verification</h2>
+        <h2 className="text-xl font-bold text-[#0B1F44]">Tradespeople Applications &amp; ID Verification</h2>
         {workers.length === 0 ? (
           <p className="text-sm text-slate-500">No tradespeople registered yet.</p>
         ) : (
@@ -286,7 +457,6 @@ export default function AdminDashboardPage() {
                     </div>
                   </div>
 
-                  {/* Signed ID Document & Selfie Preview */}
                   {docs && (
                     <div className="grid sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-2xl p-4">
                       <div className="space-y-1.5">
