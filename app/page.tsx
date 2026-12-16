@@ -136,7 +136,7 @@ export default function HomePage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search plumbing, electrical, leaky faucet, or area..."
+                placeholder="How can we help you today?"
                 className="w-full text-sm text-[#0B1F44] placeholder-slate-400 focus:outline-none bg-transparent"
               />
               {searchQuery && (
