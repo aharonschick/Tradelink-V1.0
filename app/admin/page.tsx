@@ -4,6 +4,11 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
+type TradeRate = {
+  trade: string;
+  hourly_rate: number;
+};
+
 type AdminJob = {
   id: string;
   homeowner_id: string;
@@ -21,10 +26,16 @@ type AdminJob = {
 type AdminWorker = {
   id: string;
   full_name: string;
+  age?: number;
+  phone?: string;
+  languages?: string;
   trade: string;
   service_area: string;
   hourly_rate: number;
   years_experience: number;
+  trade_rates?: TradeRate[];
+  id_document_url?: string;
+  selfie_url?: string;
   is_verified: boolean;
 };
 
@@ -34,6 +45,10 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [jobs, setJobs] = useState<AdminJob[]>([]);
   const [workers, setWorkers] = useState<AdminWorker[]>([]);
+  const [signedDocs, setSignedDocs] = useState<
+    Record<string, { idUrl?: string; selfieUrl?: string }>
+  >({});
+  const [loadingDocsId, setLoadingDocsId] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -90,6 +105,42 @@ export default function AdminDashboardPage() {
     };
   }, [router]);
 
+  async function inspectWorkerDocs(worker: AdminWorker) {
+    if (!supabase) return;
+    if (signedDocs[worker.id]) {
+      setSignedDocs((prev) => {
+        const copy = { ...prev };
+        delete copy[worker.id];
+        return copy;
+      });
+      return;
+    }
+
+    setLoadingDocsId(worker.id);
+    let idUrl: string | undefined;
+    let selfieUrl: string | undefined;
+
+    if (worker.id_document_url) {
+      const { data } = await supabase.storage
+        .from("worker-verification")
+        .createSignedUrl(worker.id_document_url, 300);
+      idUrl = data?.signedUrl;
+    }
+
+    if (worker.selfie_url) {
+      const { data } = await supabase.storage
+        .from("worker-verification")
+        .createSignedUrl(worker.selfie_url, 300);
+      selfieUrl = data?.signedUrl;
+    }
+
+    setSignedDocs((prev) => ({
+      ...prev,
+      [worker.id]: { idUrl, selfieUrl },
+    }));
+    setLoadingDocsId(null);
+  }
+
   async function toggleWorkerVerification(worker: AdminWorker) {
     if (!supabase) return;
     const nextStatus = !worker.is_verified;
@@ -141,7 +192,7 @@ export default function AdminDashboardPage() {
       <section className="bg-[#0B1F44] text-white rounded-3xl p-8 shadow-sm">
         <h1 className="text-3xl font-extrabold">TradeLink Admin Console</h1>
         <p className="text-blue-100 text-sm mt-1">
-          Verify tradespeople, monitor all homeowner repair requests, and manage marketplace status.
+          Inspect worker ID photos &amp; selfies, approve verified pros, and monitor all repair requests.
         </p>
       </section>
 
@@ -165,36 +216,113 @@ export default function AdminDashboardPage() {
 
       {/* Worker Verification Management */}
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
-        <h2 className="text-xl font-bold text-[#0B1F44]">Tradespeople Verification</h2>
+        <h2 className="text-xl font-bold text-[#0B1F44]">Tradespeople Applications &amp; Verification</h2>
         {workers.length === 0 ? (
           <p className="text-sm text-slate-500">No tradespeople registered yet.</p>
         ) : (
           <div className="divide-y divide-slate-200">
-            {workers.map((worker) => (
-              <div
-                key={worker.id}
-                className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="font-bold text-[#0B1F44]">{worker.full_name}</p>
-                  <p className="text-xs text-slate-500">
-                    {worker.trade} &bull; {worker.service_area} &bull; ${worker.hourly_rate}/hr &bull;{" "}
-                    {worker.years_experience} yrs exp
-                  </p>
+            {workers.map((worker) => {
+              const docs = signedDocs[worker.id];
+              const rates =
+                Array.isArray(worker.trade_rates) && worker.trade_rates.length > 0
+                  ? worker.trade_rates
+                  : [{ trade: worker.trade, hourly_rate: worker.hourly_rate }];
+
+              return (
+                <div key={worker.id} className="py-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-bold text-[#0B1F44]">{worker.full_name}</p>
+                        {worker.age && (
+                          <span className="text-xs bg-slate-100 px-2 py-0.5 rounded-md text-slate-700">
+                            Age {worker.age}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        {worker.service_area} &bull; {worker.years_experience} yrs exp
+                        {worker.phone ? ` • Phone: ${worker.phone}` : ""}
+                        {worker.languages ? ` • Languages: ${worker.languages}` : ""}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {rates.map((r) => (
+                          <span
+                            key={r.trade}
+                            className="text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-md"
+                          >
+                            {r.trade}: ${r.hourly_rate}/hr
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(worker.id_document_url || worker.selfie_url) && (
+                        <button
+                          type="button"
+                          onClick={() => inspectWorkerDocs(worker)}
+                          className="text-xs font-semibold px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-[#0B1F44] hover:border-blue-500 transition"
+                        >
+                          {loadingDocsId === worker.id
+                            ? "Loading Photos..."
+                            : docs
+                            ? "Hide Photos"
+                            : "View ID & Selfie"}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => toggleWorkerVerification(worker)}
+                        className={`text-xs font-semibold px-4 py-2 rounded-xl border transition ${
+                          worker.is_verified
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                            : "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                        }`}
+                      >
+                        {worker.is_verified ? "Verified (Click to Revoke)" : "Approve & Verify Pro"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Signed ID Document & Selfie Preview */}
+                  {docs && (
+                    <div className="grid sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-bold text-[#0B1F44]">Government ID / Driver&apos;s License</p>
+                        {docs.idUrl ? (
+                          <a href={docs.idUrl} target="_blank" rel="noreferrer">
+                            <img
+                              src={docs.idUrl}
+                              alt={`${worker.full_name} ID`}
+                              className="w-full h-48 object-contain bg-white border border-slate-300 rounded-xl"
+                            />
+                          </a>
+                        ) : (
+                          <p className="text-xs text-slate-500">No ID photo uploaded.</p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-bold text-[#0B1F44]">Applicant Selfie Photo</p>
+                        {docs.selfieUrl ? (
+                          <a href={docs.selfieUrl} target="_blank" rel="noreferrer">
+                            <img
+                              src={docs.selfieUrl}
+                              alt={`${worker.full_name} Selfie`}
+                              className="w-full h-48 object-contain bg-white border border-slate-300 rounded-xl"
+                            />
+                          </a>
+                        ) : (
+                          <p className="text-xs text-slate-500">No selfie uploaded.</p>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => toggleWorkerVerification(worker)}
-                  className={`text-xs font-semibold px-4 py-2 rounded-xl border transition ${
-                    worker.is_verified
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                      : "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
-                  }`}
-                >
-                  {worker.is_verified ? "Verified (Click to Revoke)" : "Approve & Verify Pro"}
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
