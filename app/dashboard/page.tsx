@@ -25,6 +25,15 @@ interface BidItem {
   worker?: WorkerSummary;
 }
 
+interface ReviewItem {
+  id: string;
+  job_id: string;
+  worker_id: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
 interface MessageItem {
   id: string;
   job_id: string;
@@ -57,8 +66,15 @@ export default function DashboardPage() {
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [workersById, setWorkersById] = useState<Record<string, WorkerSummary>>({});
   const [bidsByJob, setBidsByJob] = useState<Record<string, BidItem[]>>({});
+  const [reviewsByJob, setReviewsByJob] = useState<Record<string, ReviewItem>>({});
   const [acceptingBidId, setAcceptingBidId] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  // Review form state
+  const [reviewingJobId, setReviewingJobId] = useState<string | null>(null);
+  const [ratingValue, setRatingValue] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>("");
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   // Edit Job state
   const [editingJobId, setEditingJobId] = useState<string | null>(null);
@@ -123,17 +139,23 @@ export default function DashboardPage() {
 
       if (loadedJobs.length > 0) {
         const jobIds = loadedJobs.map((j) => j.id);
-        const { data: bidsData } = await supabase
-          .from("job_bids")
-          .select("*")
-          .in("job_id", jobIds)
-          .order("created_at", { ascending: false });
+        const [bidsRes, reviewsRes] = await Promise.all([
+          supabase
+            .from("job_bids")
+            .select("*")
+            .in("job_id", jobIds)
+            .order("created_at", { ascending: false }),
+          supabase.from("job_reviews").select("*").in("job_id", jobIds),
+        ]);
+
+        const bidsData = bidsRes.data || [];
+        const reviewsData = reviewsRes.data || [];
 
         const workerIdSet = new Set<string>();
         loadedJobs.forEach((j) => {
           if (j.assigned_worker_id) workerIdSet.add(j.assigned_worker_id);
         });
-        (bidsData || []).forEach((b) => workerIdSet.add(b.worker_id));
+        bidsData.forEach((b) => workerIdSet.add(b.worker_id));
 
         const workerMap: Record<string, WorkerSummary> = {};
         if (workerIdSet.size > 0) {
@@ -148,7 +170,7 @@ export default function DashboardPage() {
         }
 
         const groupedBids: Record<string, BidItem[]> = {};
-        (bidsData || []).forEach((b) => {
+        bidsData.forEach((b) => {
           const enriched: BidItem = {
             ...b,
             worker: workerMap[b.worker_id],
@@ -157,9 +179,15 @@ export default function DashboardPage() {
           groupedBids[b.job_id].push(enriched);
         });
 
+        const reviewMap: Record<string, ReviewItem> = {};
+        reviewsData.forEach((r) => {
+          reviewMap[r.job_id] = r;
+        });
+
         if (isMounted) {
           setWorkersById(workerMap);
           setBidsByJob(groupedBids);
+          setReviewsByJob(reviewMap);
         }
       }
 
@@ -234,6 +262,51 @@ export default function DashboardPage() {
       setJobs((prev) => prev.filter((j) => j.id !== jobId));
       setStatusBanner("Repair request deleted.");
     }
+  }
+
+  async function handleSubmitReview(e: React.FormEvent, job: JobItem) {
+    e.preventDefault();
+    if (!supabase || !userId || !job.assigned_worker_id) return;
+
+    setSubmittingReview(true);
+    setStatusBanner(null);
+
+    const { data: reviewRow, error } = await supabase
+      .from("job_reviews")
+      .insert({
+        job_id: job.id,
+        worker_id: job.assigned_worker_id,
+        homeowner_id: userId,
+        rating: ratingValue,
+        comment: reviewComment.trim(),
+      })
+      .select()
+      .single();
+
+    if (error) {
+      setSubmittingReview(false);
+      setStatusBanner(`Could not submit review: ${error.message}`);
+      return;
+    }
+
+    // Mark job status as completed
+    await supabase
+      .from("repair_jobs")
+      .update({ status: "completed" })
+      .eq("id", job.id);
+
+    setSubmittingReview(false);
+
+    if (reviewRow) {
+      setReviewsByJob((prev) => ({ ...prev, [job.id]: reviewRow }));
+    }
+    setJobs((prev) =>
+      prev.map((j) => (j.id === job.id ? { ...j, status: "completed" } : j))
+    );
+    setReviewingJobId(null);
+    setReviewComment("");
+    setRatingValue(5);
+    setStatusBanner("Thank you! Your 5-star rating and review have been added to the pro's profile.");
   }
 
   async function toggleMessages(jobId: string) {
@@ -355,7 +428,7 @@ export default function DashboardPage() {
           {displayName ? `Hi, ${displayName}, how can I help you?` : "Welcome back, how can I help you?"}
         </h1>
         <p className="text-blue-100 text-sm">
-          Manage your repair requests, edit job details, review quotes, and message your assigned pros.
+          Manage your repair requests, review quotes, message pros, and leave 5-star reviews.
         </p>
       </section>
 
@@ -433,8 +506,10 @@ export default function DashboardPage() {
               const assignedPro = job.assigned_worker_id
                 ? workersById[job.assigned_worker_id]
                 : undefined;
+              const existingReview = reviewsByJob[job.id];
               const isChatOpen = openChatJobId === job.id;
               const isEditing = editingJobId === job.id;
+              const isReviewing = reviewingJobId === job.id;
               const thread = messagesByJob[job.id] || [];
 
               return (
@@ -520,6 +595,16 @@ export default function DashboardPage() {
                             <option>Carpentry</option>
                             <option>HVAC</option>
                             <option>General Repair</option>
+                            <option>Cleaning</option>
+                            <option>Junk Removal</option>
+                            <option>Roofing</option>
+                            <option>Painting</option>
+                            <option>Installation</option>
+                            <option>Moving</option>
+                            <option>Delivery</option>
+                            <option>Waiter</option>
+                            <option>Assembly</option>
+                            <option>Landscaping</option>
                           </select>
                         </div>
                         <div>
@@ -632,6 +717,91 @@ export default function DashboardPage() {
                         </p>
                       )}
 
+                      {/* Submitted 5-Star Review Display */}
+                      {existingReview && (
+                        <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <p className="text-xs font-bold text-[#0B1F44]">Your Review</p>
+                            <div className="flex items-center gap-1 text-amber-500 text-sm font-bold">
+                              {"★".repeat(existingReview.rating)}
+                              <span className="text-slate-300">
+                                {"★".repeat(5 - existingReview.rating)}
+                              </span>
+                              <span className="text-xs text-[#0B1F44] ml-1">
+                                ({existingReview.rating}/5)
+                              </span>
+                            </div>
+                          </div>
+                          {existingReview.comment && (
+                            <p className="text-xs text-slate-700">{existingReview.comment}</p>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Leave a 5-Star Review Form */}
+                      {isReviewing && job.assigned_worker_id && (
+                        <form
+                          onSubmit={(e) => handleSubmitReview(e, job)}
+                          className="bg-white border border-amber-300 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm"
+                        >
+                          <p className="text-xs font-bold uppercase tracking-wider text-[#0B1F44]">
+                            Rate {assignedPro?.full_name || "Your Pro"} &amp; Complete Job
+                          </p>
+
+                          <div className="flex items-center gap-1.5">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <button
+                                key={star}
+                                type="button"
+                                onClick={() => setRatingValue(star)}
+                                className={`text-2xl transition ${
+                                  star <= ratingValue
+                                    ? "text-amber-400 scale-110"
+                                    : "text-slate-300 hover:text-amber-300"
+                                }`}
+                                aria-label={`Rate ${star} stars`}
+                              >
+                                ★
+                              </button>
+                            ))}
+                            <span className="text-xs font-semibold text-slate-600 ml-2">
+                              {ratingValue} out of 5 stars
+                            </span>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                              Written Review
+                            </label>
+                            <textarea
+                              required
+                              rows={3}
+                              value={reviewComment}
+                              onChange={(e) => setReviewComment(e.target.value)}
+                              placeholder="Share how punctual, polite, and thorough the pro was..."
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-[#0B1F44]"
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setReviewingJobId(null)}
+                              className="text-xs font-semibold text-slate-600 bg-slate-100 px-3.5 py-2 rounded-xl"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={submittingReview}
+                              className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800 disabled:opacity-50"
+                            >
+                              {submittingReview ? "Submitting..." : "Submit Rating & Complete"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
                       {/* Worker Bids Section */}
                       {jobBids.length === 0 && !assignedPro ? (
                         <div className="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-500">
@@ -710,13 +880,27 @@ export default function DashboardPage() {
                     </>
                   )}
 
-                  {/* Action Bar: Edit Job + Direct Messaging */}
+                  {/* Action Bar: Leave Review + Edit Job + Direct Messaging */}
                   <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-slate-500 capitalize">
                       Mode: {(job.match_mode || "bidding").replace("_", " ")}
                     </span>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {job.assigned_worker_id && !existingReview && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewingJobId(isReviewing ? null : job.id);
+                            setRatingValue(5);
+                            setReviewComment("");
+                          }}
+                          className="text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-3.5 py-1.5 rounded-xl transition"
+                        >
+                          {isReviewing ? "Close Review" : "Leave 5-Star Review"}
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => startEditing(job)}
