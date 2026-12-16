@@ -4,6 +4,11 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
+type TradeRate = {
+  trade: string;
+  hourly_rate: number;
+};
+
 type WorkerProfile = {
   id: string;
   full_name: string;
@@ -13,6 +18,7 @@ type WorkerProfile = {
   years_experience: number;
   bio: string;
   is_verified: boolean;
+  trade_rates?: TradeRate[];
 };
 
 type JobRow = {
@@ -22,6 +28,8 @@ type JobRow = {
   service_area: string;
   urgency?: string;
   preferred_time?: string;
+  property_type?: string;
+  materials_provided?: string;
   description: string;
   match_mode: string;
   status: string;
@@ -37,21 +45,25 @@ type MessageItem = {
   created_at: string;
 };
 
+const ALL_TRADES = ["Plumbing", "Electrical", "Carpentry", "HVAC", "General Repair"];
+
 export default function WorkersPortalPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfile] = useState<WorkerProfile | null>(null);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [myBidJobIds, setMyBidJobIds] = useState<Set<string>>(new Set());
 
-  // Onboarding form state
+  // Onboarding / Edit profile state
   const [fullName, setFullName] = useState("");
-  const [trade, setTrade] = useState("Plumbing");
   const [serviceArea, setServiceArea] = useState("");
-  const [hourlyRate, setHourlyRate] = useState("75");
   const [yearsExp, setYearsExp] = useState("5");
   const [bio, setBio] = useState("");
+  const [tradeRates, setTradeRates] = useState<TradeRate[]>([
+    { trade: "Plumbing", hourly_rate: 75 },
+  ]);
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Bid state
@@ -98,7 +110,17 @@ export default function WorkersPortalPage() {
         .maybeSingle();
 
       if (isMounted && wp) {
-        setProfile(wp);
+        const normalizedRates: TradeRate[] =
+          Array.isArray(wp.trade_rates) && wp.trade_rates.length > 0
+            ? wp.trade_rates
+            : [{ trade: wp.trade || "Plumbing", hourly_rate: wp.hourly_rate || 75 }];
+
+        setProfile({ ...wp, trade_rates: normalizedRates });
+        setFullName(wp.full_name || "");
+        setServiceArea(wp.service_area || "");
+        setYearsExp(String(wp.years_experience ?? 5));
+        setBio(wp.bio || "");
+        setTradeRates(normalizedRates);
 
         const [openJobsRes, assignedJobsRes, bidsRes] = await Promise.all([
           supabase
@@ -135,21 +157,58 @@ export default function WorkersPortalPage() {
     };
   }, [router]);
 
-  async function handleCreateProfile(e: React.FormEvent) {
+  function addTradeRow() {
+    const used = new Set(tradeRates.map((tr) => tr.trade));
+    const nextTrade = ALL_TRADES.find((t) => !used.has(t));
+    if (!nextTrade) return;
+    setTradeRates([...tradeRates, { trade: nextTrade, hourly_rate: 75 }]);
+  }
+
+  function removeTradeRow(index: number) {
+    if (tradeRates.length <= 1) return;
+    setTradeRates(tradeRates.filter((_, i) => i !== index));
+  }
+
+  function updateTradeRow(index: number, field: keyof TradeRate, value: string | number) {
+    setTradeRates(
+      tradeRates.map((row, i) =>
+        i === index
+          ? {
+              ...row,
+              [field]: field === "hourly_rate" ? Number(value) || 0 : String(value),
+            }
+          : row
+      )
+    );
+  }
+
+  async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    if (!supabase || !userId) return;
+    if (!supabase || !userId || tradeRates.length === 0) return;
+
+    // Prevent duplicate trades
+    const uniqueTrades = new Set(tradeRates.map((tr) => tr.trade));
+    if (uniqueTrades.size !== tradeRates.length) {
+      setBanner("Please select each trade only once.");
+      return;
+    }
+
     setSavingProfile(true);
     setBanner(null);
+
+    const primaryTrade = tradeRates[0].trade;
+    const startingRate = Math.min(...tradeRates.map((tr) => Number(tr.hourly_rate) || 65));
 
     const payload = {
       id: userId,
       full_name: fullName.trim(),
-      trade,
+      trade: primaryTrade,
       service_area: serviceArea.trim(),
-      hourly_rate: Number(hourlyRate) || 65,
+      hourly_rate: startingRate,
       years_experience: Number(yearsExp) || 1,
       bio: bio.trim(),
-      is_verified: false,
+      trade_rates: tradeRates,
+      is_verified: profile?.is_verified ?? false,
     };
 
     const { data, error } = await supabase
@@ -163,13 +222,18 @@ export default function WorkersPortalPage() {
     if (error) {
       setBanner(`Error saving pro profile: ${error.message}`);
     } else if (data) {
-      setProfile(data);
-      const { data: jobsData } = await supabase
-        .from("repair_jobs")
-        .select("*")
-        .eq("status", "open")
-        .order("created_at", { ascending: false });
-      if (jobsData) setJobs(jobsData);
+      setProfile({ ...data, trade_rates: tradeRates });
+      setEditingProfile(false);
+      setBanner("Pro profile & hourly rates saved!");
+
+      if (jobs.length === 0) {
+        const { data: jobsData } = await supabase
+          .from("repair_jobs")
+          .select("*")
+          .eq("status", "open")
+          .order("created_at", { ascending: false });
+        if (jobsData) setJobs(jobsData);
+      }
     }
   }
 
@@ -255,14 +319,28 @@ export default function WorkersPortalPage() {
     );
   }
 
-  if (!profile) {
+  // Onboarding OR Edit Trades & Rates Form
+  if (!profile || editingProfile) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
-        <div>
-          <h1 className="text-3xl font-extrabold text-[#0B1F44]">Join TradeLink as a Pro</h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Create your tradesperson profile to view open homeowner repair requests and submit quotes.
-          </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-extrabold text-[#0B1F44]">
+              {profile ? "Edit Trades & Hourly Rates" : "Join TradeLink as a Pro"}
+            </h1>
+            <p className="text-sm text-slate-600 mt-1">
+              Add each trade you offer and set your hourly wage for each specialty.
+            </p>
+          </div>
+          {profile && (
+            <button
+              type="button"
+              onClick={() => setEditingProfile(false)}
+              className="text-xs font-semibold text-slate-600 bg-white border border-slate-300 px-3.5 py-2 rounded-xl hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+          )}
         </div>
 
         {banner && (
@@ -272,8 +350,8 @@ export default function WorkersPortalPage() {
         )}
 
         <form
-          onSubmit={handleCreateProfile}
-          className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 space-y-4 shadow-sm"
+          onSubmit={handleSaveProfile}
+          className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 space-y-5 shadow-sm"
         >
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
@@ -288,23 +366,71 @@ export default function WorkersPortalPage() {
             />
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-                Primary Trade
+          {/* Multi-Trade & Per-Trade Hourly Rate Builder */}
+          <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+            <div className="flex items-center justify-between">
+              <label className="block text-sm font-bold text-[#0B1F44]">
+                Your Trades &amp; Hourly Wages
               </label>
-              <select
-                value={trade}
-                onChange={(e) => setTrade(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white"
-              >
-                <option>Plumbing</option>
-                <option>Electrical</option>
-                <option>Carpentry</option>
-                <option>HVAC</option>
-                <option>General Repair</option>
-              </select>
+              {tradeRates.length < ALL_TRADES.length && (
+                <button
+                  type="button"
+                  onClick={addTradeRow}
+                  className="text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  + Add Another Trade
+                </button>
+              )}
             </div>
+
+            <div className="space-y-2.5">
+              {tradeRates.map((row, index) => (
+                <div key={index} className="grid grid-cols-12 gap-2.5 items-center">
+                  <div className="col-span-7">
+                    <select
+                      value={row.trade}
+                      onChange={(e) => updateTradeRow(index, "trade", e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44] bg-white"
+                    >
+                      {ALL_TRADES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="col-span-4 relative">
+                    <span className="absolute left-3 top-2.5 text-sm text-slate-500">$</span>
+                    <input
+                      required
+                      type="number"
+                      min="15"
+                      value={row.hourly_rate}
+                      onChange={(e) => updateTradeRow(index, "hourly_rate", e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 pl-7 pr-8 py-2.5 text-sm text-[#0B1F44] bg-white"
+                    />
+                    <span className="absolute right-2.5 top-2.5 text-xs text-slate-400">/hr</span>
+                  </div>
+
+                  <div className="col-span-1 text-right">
+                    {tradeRates.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeTradeRow(index)}
+                        className="text-xs font-bold text-red-600 hover:text-red-800 px-1.5 py-1"
+                        aria-label="Remove trade"
+                      >
+                        &times;
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
                 Service Area
@@ -314,23 +440,7 @@ export default function WorkersPortalPage() {
                 type="text"
                 value={serviceArea}
                 onChange={(e) => setServiceArea(e.target.value)}
-                placeholder="e.g., Downtown / Northside"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
-              />
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-                Hourly Rate ($)
-              </label>
-              <input
-                required
-                type="number"
-                min="15"
-                value={hourlyRate}
-                onChange={(e) => setHourlyRate(e.target.value)}
+                placeholder="e.g., Rehavia / City Center"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
               />
             </div>
@@ -368,25 +478,57 @@ export default function WorkersPortalPage() {
             disabled={savingProfile}
             className="w-full bg-[#0B1F44] text-white font-semibold py-3 rounded-xl hover:bg-blue-800 transition"
           >
-            {savingProfile ? "Creating Pro Profile..." : "Activate Pro Account"}
+            {savingProfile
+              ? "Saving..."
+              : profile
+              ? "Save Trades & Rates"
+              : "Activate Pro Account"}
           </button>
         </form>
       </div>
     );
   }
 
+  const displayedRates =
+    profile.trade_rates && profile.trade_rates.length > 0
+      ? profile.trade_rates
+      : [{ trade: profile.trade, hourly_rate: profile.hourly_rate }];
+
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
-      <section className="bg-[#0B1F44] text-white rounded-3xl p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-        <div>
-          <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-1 rounded-full">
-            {profile.is_verified ? "Verified TradeLink Pro" : "Pending Verification"}
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">{profile.full_name}</h1>
-          <p className="text-blue-100 text-sm mt-1">
-            {profile.trade} &bull; {profile.service_area} &bull; ${profile.hourly_rate}/hr
-          </p>
+      {/* Pro Banner with Multi-Trade Badges */}
+      <section className="bg-[#0B1F44] text-white rounded-3xl p-8 flex flex-col sm:flex-row sm:items-start justify-between gap-4 shadow-sm">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-1 rounded-full">
+              {profile.is_verified ? "Verified TradeLink Pro" : "Pending Verification"}
+            </span>
+            <span className="text-xs text-blue-200">
+              {profile.service_area} &bull; {profile.years_experience} yrs exp
+            </span>
+          </div>
+
+          <h1 className="text-2xl sm:text-3xl font-extrabold">{profile.full_name}</h1>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {displayedRates.map((tr) => (
+              <span
+                key={tr.trade}
+                className="bg-white/10 border border-white/20 text-white text-xs font-semibold px-3 py-1.5 rounded-xl"
+              >
+                {tr.trade}: <span className="text-blue-200">${tr.hourly_rate}/hr</span>
+              </span>
+            ))}
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setEditingProfile(true)}
+          className="bg-white text-[#0B1F44] text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-50 transition shrink-0"
+        >
+          Edit Trades &amp; Rates
+        </button>
       </section>
 
       {banner && (
@@ -395,12 +537,13 @@ export default function WorkersPortalPage() {
         </div>
       )}
 
+      {/* Jobs Feed */}
       <section className="space-y-4">
         <div>
           <h2 className="text-xl font-bold text-[#0B1F44]">
             Your Assigned &amp; Available Jobs ({jobs.length})
           </h2>
-          <p className="text-sm text-slate-500">Review urgency, timing, and job scopes</p>
+          <p className="text-sm text-slate-500">Review urgency, timing, property details, and job scopes</p>
         </div>
 
         {jobs.length === 0 ? (
@@ -422,13 +565,23 @@ export default function WorkersPortalPage() {
                   className="bg-white border border-slate-300 rounded-2xl p-6 shadow-sm space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="bg-slate-100 border border-slate-200 text-[#0B1F44] font-semibold px-2.5 py-1 rounded-md">
                         {job.trade}
                       </span>
                       <span className="bg-amber-50 border border-amber-200 text-amber-800 font-semibold uppercase px-2.5 py-1 rounded-md">
                         Urgency: {job.urgency || "standard"}
                       </span>
+                      {job.property_type && (
+                        <span className="bg-slate-50 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-md">
+                          {job.property_type}
+                        </span>
+                      )}
+                      {job.materials_provided && (
+                        <span className="bg-slate-50 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-md">
+                          {job.materials_provided}
+                        </span>
+                      )}
                       {isAssignedToMe && (
                         <span className="bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold px-2.5 py-1 rounded-md">
                           Assigned to You
