@@ -107,7 +107,24 @@ export default function HomePage() {
     };
   }, []);
 
-  const trades = ["All", "Plumbing", "Electrical", "Carpentry", "HVAC", "General Repair"];
+  const trades = [
+    "All",
+    "Plumbing",
+    "Electrical",
+    "Carpentry",
+    "HVAC",
+    "General Repair",
+    "Cleaning",
+    "Junk Removal",
+    "Roofing",
+    "Painting",
+    "Installation",
+    "Moving",
+    "Delivery",
+    "Waiter",
+    "Assembly",
+    "Landscaping",
+  ];
 
   const filteredExamples = DEMO_JOBS.filter((job) => {
     const matchesTrade =
@@ -161,10 +178,10 @@ export default function HomePage() {
         </p>
 
         {/* Search Bar with Looping Video Bob */}
-        <div className="max-w-2xl mx-auto pt-1">
+        <div className="max-w-3xl mx-auto pt-1">
           <WalkingBob />
 
-          <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center bg-white border border-slate-300 rounded-2xl p-1.5 shadow-sm focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition">
+          <div className="relative z-10 max-w-2xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center bg-white border border-slate-300 rounded-2xl p-1.5 shadow-sm focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition">
             <div className="flex items-center flex-1 px-3 py-2">
               <svg
                 className="w-5 h-5 text-slate-400 mr-2.5 shrink-0"
@@ -204,14 +221,14 @@ export default function HomePage() {
             </Link>
           </div>
 
-          {/* Quick Trade Filter Pills */}
+          {/* Quick Trade Filter Bubbles */}
           <div className="flex flex-wrap justify-center gap-2 mt-4">
             {trades.map((trade) => (
               <button
                 key={trade}
                 type="button"
                 onClick={() => setSelectedTrade(trade)}
-                className={`text-xs font-medium px-3 py-1.5 rounded-full border transition ${
+                className={`text-xs font-medium px-3.5 py-1.5 rounded-full border transition ${
                   selectedTrade === trade
                     ? "bg-blue-700 text-white border-blue-700 shadow-sm"
                     : "bg-white text-slate-600 border-slate-300 hover:border-blue-400 hover:text-[#0B1F44]"
