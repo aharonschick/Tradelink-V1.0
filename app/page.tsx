@@ -31,30 +31,22 @@ function WalkingBob() {
             transform: scaleX(1);
           }
         }
-        @keyframes bobStep {
-          0%, 100% {
-            transform: translateY(0px) rotate(-1.5deg);
-          }
-          50% {
-            transform: translateY(-5px) rotate(1.5deg);
-          }
-        }
         .bob-walker {
           position: absolute;
           bottom: 0;
-          animation: bobPatrol 16s ease-in-out infinite;
-        }
-        .bob-stride {
-          animation: bobStep 0.55s ease-in-out infinite;
-          transform-origin: bottom center;
+          animation: bobPatrol 16s linear infinite;
         }
       `}</style>
 
       <div className="bob-walker">
-        <img
-          src="/bob.png"
-          alt="Bob the TradeLink assistant"
-          className="h-28 w-auto object-contain mix-blend-multiply bob-stride"
+        <video
+          src="/bob.mp4"
+          autoPlay
+          loop
+          muted
+          playsInline
+          aria-label="Bob the TradeLink assistant"
+          className="h-28 w-auto object-contain mix-blend-multiply"
         />
       </div>
     </div>
@@ -113,7 +105,7 @@ export default function HomePage() {
           TradeLink helps you find the perfect person for any job, with the ability to message, track, and pay all on one platform.
         </p>
 
-        {/* Search Bar with 3D Walking Bob */}
+        {/* Search Bar with Looping Video Bob */}
         <div className="max-w-2xl mx-auto pt-1">
           <WalkingBob />
 
