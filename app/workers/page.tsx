@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
@@ -24,6 +25,8 @@ type WorkerProfile = {
   avatar_url?: string;
   bio: string;
   is_verified: boolean;
+  average_rating?: number;
+  review_count?: number;
   trade_rates?: TradeRate[];
 };
 
@@ -51,7 +54,23 @@ type MessageItem = {
   created_at: string;
 };
 
-const ALL_TRADES = ["Plumbing", "Electrical", "Carpentry", "HVAC", "General Repair"];
+const ALL_TRADES = [
+  "Plumbing",
+  "Electrical",
+  "Carpentry",
+  "HVAC",
+  "General Repair",
+  "Cleaning",
+  "Junk Removal",
+  "Roofing",
+  "Painting",
+  "Installation",
+  "Moving",
+  "Delivery",
+  "Waiter",
+  "Assembly",
+  "Landscaping",
+];
 
 export default function WorkersPortalPage() {
   const router = useRouter();
@@ -62,7 +81,7 @@ export default function WorkersPortalPage() {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [myBidJobIds, setMyBidJobIds] = useState<Set<string>>(new Set());
 
-  // Onboarding / Edit profile state
+  // Edit / Onboarding profile state
   const [fullName, setFullName] = useState("");
   const [age, setAge] = useState("28");
   const [phone, setPhone] = useState("");
@@ -122,7 +141,12 @@ export default function WorkersPortalPage() {
         .eq("id", uid)
         .maybeSingle();
 
-      if (isMounted && wp) {
+      if (!wp) {
+        router.push("/workers/apply");
+        return;
+      }
+
+      if (isMounted) {
         const normalizedRates: TradeRate[] =
           Array.isArray(wp.trade_rates) && wp.trade_rates.length > 0
             ? wp.trade_rates
@@ -233,11 +257,11 @@ export default function WorkersPortalPage() {
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    if (!supabase || !userId || tradeRates.length === 0) return;
+    if (!supabase || !userId || !profile || tradeRates.length === 0) return;
 
     const parsedAge = Number(age);
     if (!parsedAge || parsedAge < 18) {
-      setBanner("You must be at least 18 years old to register as a TradeLink pro.");
+      setBanner("You must be at least 18 years old.");
       return;
     }
 
@@ -247,22 +271,13 @@ export default function WorkersPortalPage() {
       return;
     }
 
-    if (!profile?.id_document_url && !idFile) {
-      setBanner("Please upload a clear photo of your Driver's License or Government ID.");
-      return;
-    }
-    if (!profile?.selfie_url && !selfieFile) {
-      setBanner("Please upload a clear photo of yourself.");
-      return;
-    }
-
     setSavingProfile(true);
     setBanner(null);
 
     try {
-      let idDocPath = profile?.id_document_url || "";
-      let selfiePath = profile?.selfie_url || "";
-      let publicAvatarUrl = profile?.avatar_url || "";
+      let idDocPath = profile.id_document_url || "";
+      let selfiePath = profile.selfie_url || "";
+      let publicAvatarUrl = profile.avatar_url || "";
 
       if (idFile) {
         const uploadedId = await uploadPrivateDoc(userId, idFile, "id");
@@ -295,7 +310,7 @@ export default function WorkersPortalPage() {
         id_document_url: idDocPath,
         selfie_url: selfiePath,
         avatar_url: publicAvatarUrl,
-        is_verified: profile?.is_verified ?? false,
+        is_verified: profile.is_verified,
       };
 
       const { data, error } = await supabase
@@ -311,18 +326,7 @@ export default function WorkersPortalPage() {
         setEditingProfile(false);
         setIdFile(null);
         setSelfieFile(null);
-        setBanner(
-          "Application & profile photo saved! An admin will review your ID to activate your Verified badge."
-        );
-
-        if (jobs.length === 0) {
-          const { data: jobsData } = await supabase
-            .from("repair_jobs")
-            .select("*")
-            .eq("status", "open")
-            .order("created_at", { ascending: false });
-          if (jobsData) setJobs(jobsData);
-        }
+        setBanner("Pro profile & hourly rates updated!");
       }
     } catch (err: unknown) {
       setBanner(err instanceof Error ? err.message : "Could not upload verification files.");
@@ -405,7 +409,7 @@ export default function WorkersPortalPage() {
     }
   }
 
-  if (loading) {
+  if (loading || !profile) {
     return (
       <div className="max-w-5xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
         Loading TradeLink Pro Portal...
@@ -413,27 +417,25 @@ export default function WorkersPortalPage() {
     );
   }
 
-  if (!profile || editingProfile) {
+  if (editingProfile) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-extrabold text-[#0B1F44]">
-              {profile ? "Edit Pro Profile & Verification" : "Apply as a TradeLink Pro"}
+              Edit Pro Profile &amp; Rates
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              Complete your contact details, trades &amp; hourly rates, and identity verification photos.
+              Update your trades, hourly wages, languages, service area, or verification photos.
             </p>
           </div>
-          {profile && (
-            <button
-              type="button"
-              onClick={() => setEditingProfile(false)}
-              className="text-xs font-semibold text-slate-600 bg-white border border-slate-300 px-3.5 py-2 rounded-xl hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setEditingProfile(false)}
+            className="text-xs font-semibold text-slate-600 bg-white border border-slate-300 px-3.5 py-2 rounded-xl hover:bg-slate-50"
+          >
+            Cancel
+          </button>
         </div>
 
         {banner && (
@@ -456,7 +458,6 @@ export default function WorkersPortalPage() {
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="Matches your government ID"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
               />
             </div>
@@ -483,7 +484,6 @@ export default function WorkersPortalPage() {
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="e.g., 050-123-4567"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
               />
             </div>
@@ -497,7 +497,6 @@ export default function WorkersPortalPage() {
                 type="text"
                 value={languages}
                 onChange={(e) => setLanguages(e.target.value)}
-                placeholder="e.g., Hebrew, English, French, Russian"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
               />
             </div>
@@ -576,7 +575,6 @@ export default function WorkersPortalPage() {
                 type="text"
                 value={serviceArea}
                 onChange={(e) => setServiceArea(e.target.value)}
-                placeholder="e.g., Rehavia / City Center"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
               />
             </div>
@@ -597,10 +595,7 @@ export default function WorkersPortalPage() {
 
           <div className="space-y-4 bg-blue-50/60 border border-blue-200 rounded-2xl p-4 sm:p-5">
             <div>
-              <h2 className="text-sm font-bold text-[#0B1F44]">Identity &amp; Profile Photos</h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Your ID is reviewed privately by admins only. Your profile photo appears on your pro card.
-              </p>
+              <h2 className="text-sm font-bold text-[#0B1F44]">Replace ID or Profile Picture (Optional)</h2>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
@@ -611,15 +606,9 @@ export default function WorkersPortalPage() {
                 <input
                   type="file"
                   accept="image/*"
-                  required={!profile?.id_document_url}
                   onChange={(e) => setIdFile(e.target.files?.[0] || null)}
                   className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#0B1F44] file:text-white hover:file:bg-blue-800"
                 />
-                {profile?.id_document_url && !idFile && (
-                  <p className="text-[11px] font-medium text-emerald-700">
-                    ID document on file (choose file to replace)
-                  </p>
-                )}
               </div>
 
               <div className="bg-white border border-slate-300 rounded-xl p-3.5 space-y-2">
@@ -629,15 +618,9 @@ export default function WorkersPortalPage() {
                 <input
                   type="file"
                   accept="image/*"
-                  required={!profile?.selfie_url}
                   onChange={(e) => setSelfieFile(e.target.files?.[0] || null)}
                   className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#0B1F44] file:text-white hover:file:bg-blue-800"
                 />
-                {profile?.selfie_url && !selfieFile && (
-                  <p className="text-[11px] font-medium text-emerald-700">
-                    Profile photo on file (choose file to replace)
-                  </p>
-                )}
               </div>
             </div>
           </div>
@@ -651,7 +634,6 @@ export default function WorkersPortalPage() {
               rows={4}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              placeholder="Tell homeowners about your licenses, tools, and experience..."
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
           </div>
@@ -661,11 +643,7 @@ export default function WorkersPortalPage() {
             disabled={savingProfile}
             className="w-full bg-[#0B1F44] text-white font-semibold py-3.5 rounded-xl hover:bg-blue-800 transition disabled:opacity-60"
           >
-            {savingProfile
-              ? "Uploading & Saving Application..."
-              : profile
-              ? "Save Profile Changes"
-              : "Submit Pro Application"}
+            {savingProfile ? "Saving Changes..." : "Save Profile Changes"}
           </button>
         </form>
       </div>
@@ -677,8 +655,12 @@ export default function WorkersPortalPage() {
       ? profile.trade_rates
       : [{ trade: profile.trade, hourly_rate: profile.hourly_rate }];
 
+  const reviewCount = Number(profile.review_count || 0);
+  const avgRating = Number(profile.average_rating || 0);
+
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
+      {/* Pro Banner with 5-Star Rating Sticker & Multi-Trade Badges */}
       <section className="bg-[#0B1F44] text-white rounded-3xl p-8 flex flex-col sm:flex-row sm:items-start justify-between gap-4 shadow-sm">
         <div className="flex items-start gap-4">
           {profile.avatar_url ? (
@@ -698,6 +680,19 @@ export default function WorkersPortalPage() {
               <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-1 rounded-full">
                 {profile.is_verified ? "Verified TradeLink Pro" : "Pending ID Verification"}
               </span>
+
+              {reviewCount > 0 && (
+                <Link
+                  href={`/workers/${profile.id}`}
+                  className="inline-flex items-center gap-1 bg-amber-400 text-[#0B1F44] text-xs font-extrabold px-2.5 py-1 rounded-full hover:bg-amber-300 transition"
+                >
+                  <span>★ {avgRating.toFixed(1)}</span>
+                  <span className="font-semibold">
+                    ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
+                  </span>
+                </Link>
+              )}
+
               <span className="text-xs text-blue-200">
                 {profile.service_area} &bull; {profile.years_experience} yrs exp
                 {profile.age ? ` • Age ${profile.age}` : ""}
@@ -724,13 +719,21 @@ export default function WorkersPortalPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setEditingProfile(true)}
-          className="bg-white text-[#0B1F44] text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-50 transition shrink-0"
-        >
-          Edit Profile &amp; Rates
-        </button>
+        <div className="flex flex-wrap sm:flex-col items-stretch gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setEditingProfile(true)}
+            className="bg-white text-[#0B1F44] text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-50 transition"
+          >
+            Edit Profile &amp; Rates
+          </button>
+          <Link
+            href={`/workers/${profile.id}`}
+            className="bg-blue-800/80 border border-white/20 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-700 transition text-center"
+          >
+            View Public Page &amp; Reviews
+          </Link>
+        </div>
       </section>
 
       {banner && (
@@ -739,6 +742,7 @@ export default function WorkersPortalPage() {
         </div>
       )}
 
+      {/* Jobs Feed */}
       <section className="space-y-4">
         <div>
           <h2 className="text-xl font-bold text-[#0B1F44]">
