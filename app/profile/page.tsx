@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -8,11 +7,17 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 export default function ProfilePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [serviceArea, setServiceArea] = useState("");
-  const [email, setEmail] = useState("");
+  const [roleLabel, setRoleLabel] = useState("Homeowner");
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [banner, setBanner] = useState<{ type: "error" | "success"; text: string } | null>(null);
+
+  // Account deletion state
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
     async function loadProfile() {
@@ -20,97 +25,212 @@ export default function ProfilePage() {
         setLoading(false);
         return;
       }
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
+
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.user) {
         router.push("/login");
         return;
       }
+
+      const user = session.user;
       setEmail(user.email || "");
       setFullName(user.user_metadata?.full_name || "");
       setServiceArea(user.user_metadata?.service_area || "");
+
+      const { data: wp } = await supabase
+        .from("worker_profiles")
+        .select("id")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (wp || user.user_metadata?.role === "worker") {
+        setRoleLabel("Tradesperson / Pro");
+      }
+
       setLoading(false);
     }
+
     loadProfile();
   }, [router]);
 
-  async function handleSave(e: React.FormEvent) {
+  async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase) return;
     setSaving(true);
-    setSaved(false);
+    setBanner(null);
+
     const { error } = await supabase.auth.updateUser({
       data: {
         full_name: fullName.trim(),
         service_area: serviceArea.trim(),
       },
     });
+
     setSaving(false);
-    if (!error) {
-      setSaved(true);
+
+    if (error) {
+      setBanner({ type: "error", text: `Could not update profile: ${error.message}` });
+    } else {
+      setBanner({ type: "success", text: "Profile updated successfully!" });
     }
   }
 
+  async function handleDeleteOwnAccount() {
+    if (!supabase || deleteConfirmText !== "DELETE") return;
+    setDeletingAccount(true);
+    setBanner(null);
+
+    const { error } = await supabase.rpc("delete_own_account");
+
+    if (error) {
+      setDeletingAccount(false);
+      setBanner({
+        type: "error",
+        text: `Could not delete account: ${error.message}`,
+      });
+      return;
+    }
+
+    await supabase.auth.signOut();
+    router.push("/");
+    router.refresh();
+  }
+
   if (loading) {
-    return <div className="max-w-xl mx-auto px-4 py-16 text-center text-sm text-slate-600">Loading profile...</div>;
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
+        Loading profile...
+      </div>
+    );
   }
 
   return (
-    <div className="max-w-xl mx-auto px-4 py-12">
-      <div className="bg-white border border-slate-300 rounded-3xl p-8 shadow-sm space-y-6">
+    <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
+      <div>
+        <span className="text-xs font-semibold uppercase tracking-wider bg-blue-100 text-[#0B1F44] px-2.5 py-1 rounded-full">
+          {roleLabel}
+        </span>
+        <h1 className="text-3xl font-extrabold text-[#0B1F44] mt-2">My Profile</h1>
+        <p className="text-sm text-slate-600 mt-1">
+          Manage your TradeLink display name, default service area, and account status.
+        </p>
+      </div>
+
+      {banner && (
+        <div
+          className={`p-4 rounded-2xl text-sm border ${
+            banner.type === "error"
+              ? "bg-red-50 border-red-200 text-red-800"
+              : "bg-blue-50 border-blue-200 text-[#0B1F44] font-medium"
+          }`}
+        >
+          {banner.text}
+        </div>
+      )}
+
+      {/* Profile Details Form */}
+      <form
+        onSubmit={handleSaveProfile}
+        className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5"
+      >
         <div>
-          <h1 className="text-2xl font-extrabold text-[#0B1F44]">Your Profile</h1>
-          <p className="text-sm text-slate-600 mt-1">Update how your name and general area appear on TradeLink.</p>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Email Address</label>
+          <input
+            disabled
+            type="email"
+            value={email}
+            className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-sm text-slate-500"
+          />
         </div>
 
-        {saved && (
-          <div className="bg-blue-50 border border-blue-200 text-[#0B1F44] px-4 py-3 rounded-xl text-sm font-medium">
-            Profile updated! Your dashboard greeting will now use this name.
+        <div>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Full Name</label>
+          <input
+            required
+            type="text"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
+            Default Service Area / Neighborhood
+          </label>
+          <input
+            type="text"
+            value={serviceArea}
+            onChange={(e) => setServiceArea(e.target.value)}
+            placeholder="e.g., Rehavia / City Center"
+            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="bg-[#0B1F44] text-white text-sm font-semibold px-6 py-3 rounded-xl hover:bg-blue-800 transition disabled:opacity-50"
+        >
+          {saving ? "Saving..." : "Save Profile"}
+        </button>
+      </form>
+
+      {/* Danger Zone: Delete Own Account */}
+      <section className="bg-white border border-red-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-red-700">Delete Account</h2>
+          <p className="text-xs text-slate-600 mt-1">
+            Permanently delete your TradeLink account, profile, posted jobs, quotes, and messages. This action cannot be undone.
+          </p>
+        </div>
+
+        {!showDeleteConfirm ? (
+          <button
+            type="button"
+            onClick={() => setShowDeleteConfirm(true)}
+            className="bg-red-50 text-red-700 border border-red-300 hover:bg-red-100 text-xs font-semibold px-4 py-2.5 rounded-xl transition"
+          >
+            Delete My Account
+          </button>
+        ) : (
+          <div className="bg-red-50/70 border border-red-200 rounded-2xl p-4 space-y-3">
+            <p className="text-xs font-semibold text-red-900">
+              Type <span className="font-mono font-bold underline">DELETE</span> below to confirm permanent account deletion:
+            </p>
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="Type DELETE"
+              className="w-full sm:w-64 rounded-xl border border-red-300 bg-white px-3.5 py-2 text-sm text-[#0B1F44]"
+            />
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleteConfirmText !== "DELETE" || deletingAccount}
+                onClick={handleDeleteOwnAccount}
+                className="bg-red-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-red-800 transition disabled:opacity-40"
+              >
+                {deletingAccount ? "Deleting Account..." : "Permanently Delete Account"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteConfirm(false);
+                  setDeleteConfirmText("");
+                }}
+                className="bg-white border border-slate-300 text-slate-700 text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         )}
-
-        <form onSubmit={handleSave} className="space-y-4">
-          <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Full Name</label>
-            <input
-              type="text"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Your full name"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">General Service Area / City</label>
-            <input
-              type="text"
-              value={serviceArea}
-              onChange={(e) => setServiceArea(e.target.value)}
-              placeholder="e.g., Northside, Downtown (no street address)"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Account Email</label>
-            <input
-              type="email"
-              disabled
-              value={email}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-500"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="bg-[#0B1F44] text-white font-semibold text-sm px-6 py-3 rounded-xl hover:bg-blue-800 transition shadow-sm"
-          >
-            {saving ? "Saving..." : "Save Profile"}
-          </button>
-        </form>
-      </div>
+      </section>
     </div>
   );
 }
