@@ -113,6 +113,7 @@ export default function WorkersPortalPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [profile, setProfile] = useState<WorkerProfile | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [jobs, setJobs] = useState<JobRow[]>([]);
@@ -779,20 +780,31 @@ export default function WorkersPortalPage() {
         </div>
       )}
 
-      <JobCalendar
-        jobs={jobs.filter((j) => j.assigned_worker_id === userId)}
-        title="Your Schedule"
-        emptyText="Jobs you're assigned to will appear here on their scheduled date."
-      />
-
       {/* Visual Job Stickers Feed */}
       <section className="space-y-4">
-        <div>
-          <h2 className="text-xl font-bold text-[#0B1F44]">
-            Your Assigned &amp; Available Jobs ({jobs.length})
-          </h2>
-          <p className="text-sm text-slate-500">Review urgency, timing, property details, and job scopes</p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold text-[#0B1F44]">
+              Your Assigned &amp; Available Jobs ({jobs.length})
+            </h2>
+            <p className="text-sm text-slate-500">Review urgency, timing, property details, and job scopes</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCalendar((v) => !v)}
+            className="text-sm font-semibold text-blue-700 hover:underline"
+          >
+            {showCalendar ? "Hide calendar" : "View my schedule"}
+          </button>
         </div>
+
+        {showCalendar && (
+          <JobCalendar
+            jobs={jobs.filter((j) => j.assigned_worker_id === userId)}
+            title="Your Schedule"
+            emptyText="Jobs you're assigned to will appear here on their scheduled date."
+          />
+        )}
 
         {jobs.length === 0 ? (
           <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">

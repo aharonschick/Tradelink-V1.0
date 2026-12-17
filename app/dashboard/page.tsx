@@ -117,6 +117,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const [userId, setUserId] = useState<string>("");
   const [displayName, setDisplayName] = useState<string>("");
+  const [showCalendar, setShowCalendar] = useState(false);
   const [jobsLoading, setJobsLoading] = useState(true);
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [workersById, setWorkersById] = useState<Record<string, WorkerSummary>>({});
@@ -521,21 +522,32 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {!jobsLoading && jobs.length > 0 && (
-        <JobCalendar
-          jobs={jobs}
-          title="Your Repair Calendar"
-          emptyText="Add a date to a request to see it on your calendar."
-        />
-      )}
-
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#0B1F44]">Your Repair Requests</h2>
-          <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
-            + New Request
-          </Link>
+          <div className="flex items-center gap-4">
+            {jobs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowCalendar((v) => !v)}
+                className="text-sm font-semibold text-blue-700 hover:underline"
+              >
+                {showCalendar ? "Hide calendar" : "View calendar"}
+              </button>
+            )}
+            <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
+              + New Request
+            </Link>
+          </div>
         </div>
+
+        {showCalendar && jobs.length > 0 && (
+          <JobCalendar
+            jobs={jobs}
+            title="Your Repair Calendar"
+            emptyText="Add a date to a request to see it on your calendar."
+          />
+        )}
 
         {jobsLoading ? (
           <div className="space-y-3 animate-pulse">
