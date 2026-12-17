@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import BobChat from "@/components/BobChat";
 
 export default function LayoutShell({
   children,
@@ -351,6 +352,7 @@ export default function LayoutShell({
       </header>
 
       <main className="flex-1">{children}</main>
+      <BobChat />
 
       <footer className="bg-[#ECEAE4] border-t border-slate-300 text-slate-600 text-sm">
         <div className="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
