@@ -24,9 +24,14 @@ export default function AddressFields({
   const sessionToken = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestRequest = useRef(0);
+  const mounted = useRef(true);
 
-  useEffect(() => () => {
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    };
   }, []);
 
   function update(field: keyof HomeAddress) {
@@ -54,7 +59,7 @@ export default function AddressFields({
           includedPrimaryTypes: ADDRESS_TYPES,
           sessionToken: sessionToken.current,
         });
-        if (requestId !== latestRequest.current) return;
+        if (requestId !== latestRequest.current || !mounted.current) return;
         setSuggestions(
           results
             .map((s) => s.placePrediction)
@@ -75,8 +80,10 @@ export default function AddressFields({
       const place = prediction.toPlace();
       await place.fetchFields({ fields: ["addressComponents"] });
       sessionToken.current = null;
+      if (!mounted.current) return;
       onChange({ ...value, ...addressFromPlace(prediction, place.addressComponents || []) });
     } catch {
+      if (!mounted.current) return;
       onChange({ ...value, street: prediction.mainText?.text || prediction.text.text });
     }
   }
