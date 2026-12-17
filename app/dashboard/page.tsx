@@ -526,26 +526,25 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#0B1F44]">Your Repair Requests</h2>
           <div className="flex items-center gap-4">
-            {jobs.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowCalendar((v) => !v)}
-                className="text-sm font-semibold text-blue-700 hover:underline"
-              >
-                {showCalendar ? "Hide calendar" : "View calendar"}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowCalendar((v) => !v)}
+              className="text-sm font-semibold text-blue-700 hover:underline"
+            >
+              {showCalendar ? "Hide calendar" : "View calendar"}
+            </button>
             <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
               + New Request
             </Link>
           </div>
         </div>
 
-        {showCalendar && jobs.length > 0 && (
+        {showCalendar && (
           <JobCalendar
             jobs={jobs}
             title="Your Repair Calendar"
-            emptyText="Add a date to a request to see it on your calendar."
+            emptyText="Click today or a future day to post a job for that date."
+            onDayClick={(date) => router.push(`/jobs/new?date=${date}`)}
           />
         )}
 
