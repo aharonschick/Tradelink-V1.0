@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import JobCalendar from "@/components/JobCalendar";
+import { TIME_WINDOWS, formatScheduledDate } from "@/lib/jobSchedule";
 
 interface WorkerSummary {
   id: string;
@@ -48,6 +50,7 @@ interface JobItem {
   trade: string;
   service_area: string;
   urgency?: string;
+  scheduled_date?: string | null;
   preferred_time?: string;
   property_type?: string;
   materials_provided?: string;
@@ -135,6 +138,7 @@ export default function DashboardPage() {
     trade: "Plumbing",
     service_area: "",
     urgency: "standard",
+    scheduled_date: "",
     preferred_time: "",
     property_type: "Apartment / Condo",
     materials_provided: "Pro supplies parts",
@@ -263,6 +267,7 @@ export default function DashboardPage() {
       trade: job.trade || "Plumbing",
       service_area: job.service_area || "",
       urgency: job.urgency || "standard",
+      scheduled_date: job.scheduled_date || "",
       preferred_time: job.preferred_time || "",
       property_type: job.property_type || "Apartment / Condo",
       materials_provided: job.materials_provided || "Pro supplies parts",
@@ -281,6 +286,7 @@ export default function DashboardPage() {
       trade: editForm.trade,
       service_area: editForm.service_area.trim(),
       urgency: editForm.urgency,
+      scheduled_date: editForm.scheduled_date || null,
       preferred_time: editForm.preferred_time.trim() || "Flexible / Any time",
       property_type: editForm.property_type,
       materials_provided: editForm.materials_provided,
@@ -515,6 +521,14 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {!jobsLoading && jobs.length > 0 && (
+        <JobCalendar
+          jobs={jobs}
+          title="Your Repair Calendar"
+          emptyText="Add a date to a request to see it on your calendar."
+        />
+      )}
+
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#0B1F44]">Your Repair Requests</h2>
@@ -557,7 +571,8 @@ export default function DashboardPage() {
               return (
                 <div
                   key={job.id}
-                  className={`border rounded-2xl p-5 sm:p-6 space-y-4 bg-white shadow-sm hover:shadow-md transition ${urg.border}`}
+                  id={`job-${job.id}`}
+                  className={`scroll-mt-24 border rounded-2xl p-5 sm:p-6 space-y-4 bg-white shadow-sm hover:shadow-md transition ${urg.border}`}
                 >
                   {/* Visual Sticker Top Row */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -610,11 +625,12 @@ export default function DashboardPage() {
                       </div>
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Preferred Time
+                          Scheduled
                         </p>
                         <p className="font-bold text-[#0B1F44] truncate mt-0.5">
-                          {job.preferred_time || "Flexible"}
+                          {formatScheduledDate(job.scheduled_date)}
                         </p>
+                        <p className="text-[11px] text-slate-500 truncate">{job.preferred_time || "Flexible"}</p>
                       </div>
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -708,17 +724,37 @@ export default function DashboardPage() {
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                            Preferred Time
+                            Preferred Date &amp; Time
                           </label>
-                          <input
-                            required
-                            type="text"
-                            value={editForm.preferred_time}
-                            onChange={(e) =>
-                              setEditForm({ ...editForm, preferred_time: e.target.value })
-                            }
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
-                          />
+                          <div className="flex gap-2">
+                            <input
+                              required
+                              type="date"
+                              value={editForm.scheduled_date}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, scheduled_date: e.target.value })
+                              }
+                              aria-label="Preferred date"
+                              className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
+                            />
+                            <select
+                              value={editForm.preferred_time}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, preferred_time: e.target.value })
+                              }
+                              aria-label="Preferred time window"
+                              className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm text-[#0B1F44]"
+                            >
+                              {(TIME_WINDOWS.includes(editForm.preferred_time) || !editForm.preferred_time
+                                ? TIME_WINDOWS
+                                : [editForm.preferred_time, ...TIME_WINDOWS]
+                              ).map((w) => (
+                                <option key={w} value={w}>
+                                  {w}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
                       </div>
 

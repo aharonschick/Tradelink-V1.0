@@ -49,6 +49,7 @@ alter table public.repair_jobs add column if not exists urgency text;
 alter table public.repair_jobs add column if not exists preferred_time text;
 alter table public.repair_jobs add column if not exists property_type text;
 alter table public.repair_jobs add column if not exists materials_provided text;
+alter table public.repair_jobs add column if not exists scheduled_date date;
 
 -- Deleting a worker account should unassign their jobs instead of failing.
 alter table public.repair_jobs drop constraint if exists repair_jobs_assigned_worker_id_fkey;

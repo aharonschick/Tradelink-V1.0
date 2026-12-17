@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DEMO_JOBS, DEMO_WORKERS } from "@/lib/demoData";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { formatScheduledDate } from "@/lib/jobSchedule";
 
 type TradeRate = {
   trade: string;
@@ -45,6 +46,7 @@ type JobRow = {
   trade: string;
   service_area: string;
   urgency?: string;
+  scheduled_date?: string | null;
   preferred_time?: string;
   property_type?: string;
   materials_provided?: string;
@@ -527,11 +529,12 @@ export default function HomePage() {
                         </div>
                         <div>
                           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Preferred Time
+                            Scheduled
                           </p>
                           <p className="font-bold text-[#0B1F44] truncate mt-0.5">
-                            {job.preferred_time || "Flexible"}
+                            {formatScheduledDate(job.scheduled_date)}
                           </p>
+                          <p className="text-[11px] text-slate-500 truncate">{job.preferred_time || "Flexible"}</p>
                         </div>
                         <div>
                           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
