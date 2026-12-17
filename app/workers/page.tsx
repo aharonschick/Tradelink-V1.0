@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import JobCalendar from "@/components/JobCalendar";
 import { formatScheduledDate } from "@/lib/jobSchedule";
+import { formatAddress, toAddressMap, type HomeAddress } from "@/lib/address";
 
 type TradeRate = {
   trade: string;
@@ -117,6 +118,7 @@ export default function WorkersPortalPage() {
   const [profile, setProfile] = useState<WorkerProfile | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [jobs, setJobs] = useState<JobRow[]>([]);
+  const [jobAddresses, setJobAddresses] = useState<Record<string, HomeAddress>>({});
   const [myBidJobIds, setMyBidJobIds] = useState<Set<string>>(new Set());
 
   // Edit / Onboarding profile state
@@ -213,6 +215,15 @@ export default function WorkersPortalPage() {
             .order("created_at", { ascending: false }),
           supabase.from("job_bids").select("job_id").eq("worker_id", uid),
         ]);
+
+        const assignedIds = (assignedJobsRes.data || []).map((j) => j.id);
+        if (assignedIds.length > 0) {
+          const { data: addressRows } = await supabase
+            .from("job_addresses")
+            .select("job_id, street, city, zip")
+            .in("job_id", assignedIds);
+          if (isMounted && addressRows) setJobAddresses(toAddressMap(addressRows));
+        }
 
         if (isMounted) {
           const mergedMap = new Map<string, JobRow>();
@@ -863,6 +874,13 @@ export default function WorkersPortalPage() {
                       {job.description}
                     </p>
                   </div>
+
+                  {jobAddresses[job.id] && (
+                    <p className="text-xs text-slate-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                      <span className="font-semibold text-emerald-800">Job address:</span>{" "}
+                      {formatAddress(jobAddresses[job.id])}
+                    </p>
+                  )}
 
                   {/* 2x2 Visual Spec Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F3F2EE]/80 border border-slate-200/80 rounded-xl p-3.5 text-xs">

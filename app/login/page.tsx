@@ -3,12 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import AddressFields from "@/components/AddressFields";
+import { EMPTY_ADDRESS, cleanAddress, type HomeAddress } from "@/lib/address";
 
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"signup" | "signin">("signup");
   const [accountRole, setAccountRole] = useState<"homeowner" | "worker">("homeowner");
   const [fullName, setFullName] = useState("");
+  const [homeAddress, setHomeAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -36,6 +39,12 @@ export default function LoginPage() {
           data: {
             full_name: fullName.trim(),
             role: accountRole,
+            ...(accountRole === "homeowner"
+              ? {
+                  home_address: cleanAddress(homeAddress),
+                  service_area: cleanAddress(homeAddress).city,
+                }
+              : {}),
           },
         },
       });
@@ -166,6 +175,20 @@ export default function LoginPage() {
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
                 />
               </div>
+
+              {accountRole === "homeowner" && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Home Address</label>
+                  <AddressFields
+                    value={homeAddress}
+                    onChange={setHomeAddress}
+                    inputClassName="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Kept private. We fill it in when you post a job and only share it with the pro you hire.
+                  </p>
+                </div>
+              )}
             </>
           )}
 

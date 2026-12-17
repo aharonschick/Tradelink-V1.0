@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import AddressFields from "@/components/AddressFields";
+import { EMPTY_ADDRESS, cleanAddress, readHomeAddress, type HomeAddress } from "@/lib/address";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -10,6 +12,7 @@ export default function ProfilePage() {
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [serviceArea, setServiceArea] = useState("");
+  const [homeAddress, setHomeAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
   const [roleLabel, setRoleLabel] = useState("Homeowner");
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{ type: "error" | "success"; text: string } | null>(null);
@@ -39,6 +42,7 @@ export default function ProfilePage() {
       setEmail(user.email || "");
       setFullName(user.user_metadata?.full_name || "");
       setServiceArea(user.user_metadata?.service_area || "");
+      setHomeAddress(readHomeAddress(user.user_metadata) || EMPTY_ADDRESS);
 
       const { data: wp } = await supabase
         .from("worker_profiles")
@@ -66,6 +70,7 @@ export default function ProfilePage() {
       data: {
         full_name: fullName.trim(),
         service_area: serviceArea.trim(),
+        ...(roleLabel === "Homeowner" ? { home_address: cleanAddress(homeAddress) } : {}),
       },
     });
 
@@ -169,6 +174,21 @@ export default function ProfilePage() {
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
           />
         </div>
+
+        {roleLabel === "Homeowner" && (
+          <div>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Home Address</label>
+            <AddressFields
+              value={homeAddress}
+              onChange={setHomeAddress}
+              required={false}
+              inputClassName="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+            />
+            <p className="text-xs text-slate-500 mt-1">
+              Private. Used to fill in new job requests and only shared with the pro you hire.
+            </p>
+          </div>
+        )}
 
         <button
           type="submit"

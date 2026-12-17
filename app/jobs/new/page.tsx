@@ -5,6 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { TIME_WINDOWS, todayISO } from "@/lib/jobSchedule";
+import AddressFields from "@/components/AddressFields";
+import {
+  EMPTY_ADDRESS,
+  cleanAddress,
+  formatAddress,
+  readHomeAddress,
+  type HomeAddress,
+} from "@/lib/address";
 
 type TradeRate = {
   trade: string;
@@ -90,6 +98,10 @@ export default function NewJobPage() {
   const [propertyType, setPropertyType] = useState("Apartment / Condo");
   const [materialsProvided, setMaterialsProvided] = useState("Pro supplies parts");
   const [description, setDescription] = useState("");
+  const [homeAddress, setHomeAddress] = useState<HomeAddress | null>(null);
+  const [useHomeAddress, setUseHomeAddress] = useState(true);
+  const [otherAddress, setOtherAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
+  const [saveAsHome, setSaveAsHome] = useState(true);
 
   // 3 clean modes: "auto_select" | "search_workers" | "bidding"
   const [matchMode, setMatchMode] = useState<"auto_select" | "search_workers" | "bidding">("bidding");
@@ -127,6 +139,11 @@ export default function NewJobPage() {
       }
       if (session?.user?.user_metadata?.service_area) {
         setServiceArea(session.user.user_metadata.service_area);
+      }
+      const savedAddress = readHomeAddress(session?.user?.user_metadata);
+      setHomeAddress(savedAddress);
+      if (savedAddress && !session?.user?.user_metadata?.service_area) {
+        setServiceArea(savedAddress.city);
       }
 
       const { data: workers } = await client
@@ -233,6 +250,13 @@ export default function NewJobPage() {
       return;
     }
 
+    const jobAddress = cleanAddress(useHomeAddress && homeAddress ? homeAddress : otherAddress);
+    if (!jobAddress.street || !jobAddress.city) {
+      setSubmitting(false);
+      setStatusMessage({ type: "error", text: "Please enter the job address." });
+      return;
+    }
+
     let assignedWorkerId: string | null = null;
     let initialStatus = "open";
 
@@ -247,7 +271,9 @@ export default function NewJobPage() {
       initialStatus = "in_progress";
     }
 
-    const { error } = await supabase.from("repair_jobs").insert({
+    const { data: createdJob, error } = await supabase
+      .from("repair_jobs")
+      .insert({
       homeowner_id: session.user.id,
       assigned_worker_id: assignedWorkerId,
       title: title.trim(),
@@ -261,12 +287,30 @@ export default function NewJobPage() {
       description: description.trim(),
       match_mode: matchMode,
       status: initialStatus,
-    });
+      })
+      .select("id")
+      .single();
+
+    let addressError: string | null = null;
+    if (!error && createdJob) {
+      const { error: addrErr } = await supabase
+        .from("job_addresses")
+        .insert({ job_id: createdJob.id, ...jobAddress });
+      addressError = addrErr?.message || null;
+      if (!homeAddress && saveAsHome) {
+        await supabase.auth.updateUser({ data: { home_address: jobAddress } });
+      }
+    }
 
     setSubmitting(false);
 
     if (error) {
       setStatusMessage({ type: "error", text: `Could not publish job: ${error.message}` });
+    } else if (addressError) {
+      setStatusMessage({
+        type: "error",
+        text: `Job published, but the address could not be saved (${addressError}). You can add it by editing the job on your dashboard.`,
+      });
     } else {
       setStatusMessage({
         type: "success",
@@ -315,7 +359,7 @@ export default function NewJobPage() {
       <div>
         <h1 className="text-3xl font-extrabold text-[#0B1F44]">Find Help for a Repair</h1>
         <p className="text-slate-600 mt-1 text-sm">
-          Enter a general service area only—never include your exact street address in public listings.
+          Public listings only show the general area. Your exact address is shared only with the pro you hire.
         </p>
       </div>
 
@@ -398,6 +442,50 @@ export default function NewJobPage() {
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Job Address</label>
+          <p className="text-xs text-slate-500 mb-2">Private. Only shared with the pro you hire.</p>
+          {homeAddress && (
+            <div className="space-y-2 mb-2">
+              <label className="flex items-start gap-2 text-sm text-[#0B1F44] cursor-pointer">
+                <input
+                  type="radio"
+                  name="job-address"
+                  checked={useHomeAddress}
+                  onChange={() => setUseHomeAddress(true)}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="font-semibold">My home address</span>
+                  <span className="block text-xs text-slate-500">{formatAddress(homeAddress)}</span>
+                </span>
+              </label>
+              <label className="flex items-center gap-2 text-sm text-[#0B1F44] cursor-pointer">
+                <input
+                  type="radio"
+                  name="job-address"
+                  checked={!useHomeAddress}
+                  onChange={() => setUseHomeAddress(false)}
+                />
+                <span className="font-semibold">A different address</span>
+              </label>
+            </div>
+          )}
+          {(!homeAddress || !useHomeAddress) && (
+            <AddressFields
+              value={otherAddress}
+              onChange={setOtherAddress}
+              inputClassName="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
+            />
+          )}
+          {!homeAddress && (
+            <label className="flex items-center gap-2 text-xs text-slate-600 mt-2 cursor-pointer">
+              <input type="checkbox" checked={saveAsHome} onChange={(e) => setSaveAsHome(e.target.checked)} />
+              Save as my home address for next time
+            </label>
+          )}
         </div>
 
         {/* Urgency & Preferred Timing */}
