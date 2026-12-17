@@ -1,20 +1,8 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getSignedInUserId } from "@/lib/serverAuth";
 
 const MAX_ISSUE_LENGTH = 2000;
 const MAX_TRADE_LENGTH = 100;
-
-async function getSignedInUserId(request: Request) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!supabaseUrl || !supabaseAnonKey || !token) return null;
-
-  const supabase = createClient(supabaseUrl, supabaseAnonKey);
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data.user) return null;
-  return data.user.id;
-}
 
 export async function POST(request: Request) {
   const apiKey = process.env.OPENAI_API_KEY;
