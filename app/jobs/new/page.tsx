@@ -323,6 +323,26 @@ export default function NewJobPage() {
     }
   }
 
+  // Keep the public service area in sync with the job address city unless the user typed their own.
+  function syncServiceArea(fromCity: string, toCity: string) {
+    const current = serviceArea.trim();
+    if (!current || current === fromCity.trim() || current === homeAddress?.city.trim()) {
+      setServiceArea(toCity);
+    }
+  }
+
+  function selectAddressMode(useHome: boolean) {
+    setUseHomeAddress(useHome);
+    if (!homeAddress) return;
+    if (useHome) syncServiceArea(otherAddress.city, homeAddress.city);
+    else if (otherAddress.city.trim()) syncServiceArea(homeAddress.city, otherAddress.city);
+  }
+
+  function handleOtherAddressChange(next: HomeAddress) {
+    if (next.city !== otherAddress.city) syncServiceArea(otherAddress.city, next.city);
+    setOtherAddress(next);
+  }
+
   const filteredWorkers = availableWorkers.filter((w) => {
     const matchesTrade = workerOffersTrade(w, trade);
     const q = workerSearch.toLowerCase().trim();
@@ -454,7 +474,7 @@ export default function NewJobPage() {
                   type="radio"
                   name="job-address"
                   checked={useHomeAddress}
-                  onChange={() => setUseHomeAddress(true)}
+                  onChange={() => selectAddressMode(true)}
                   className="mt-1"
                 />
                 <span>
@@ -467,7 +487,7 @@ export default function NewJobPage() {
                   type="radio"
                   name="job-address"
                   checked={!useHomeAddress}
-                  onChange={() => setUseHomeAddress(false)}
+                  onChange={() => selectAddressMode(false)}
                 />
                 <span className="font-semibold">A different address</span>
               </label>
@@ -476,7 +496,7 @@ export default function NewJobPage() {
           {(!homeAddress || !useHomeAddress) && (
             <AddressFields
               value={otherAddress}
-              onChange={setOtherAddress}
+              onChange={handleOtherAddressChange}
               inputClassName="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
             />
           )}

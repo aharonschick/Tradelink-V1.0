@@ -298,6 +298,14 @@ export default function DashboardPage() {
     setSavingEdit(true);
     setStatusBanner(null);
 
+    const address = cleanAddress(editAddress);
+    const hasAddress = !!(address.street || address.city || address.zip);
+    if (hasAddress && (!address.street || !address.city)) {
+      setSavingEdit(false);
+      setStatusBanner("Enter both a street and a city for the job address, or clear all address fields.");
+      return;
+    }
+
     const updates = {
       title: editForm.title.trim(),
       trade: editForm.trade,
@@ -316,13 +324,21 @@ export default function DashboardPage() {
       .eq("id", jobId);
 
     let addressError: string | null = null;
-    const address = cleanAddress(editAddress);
-    if (!error && address.street && address.city) {
+    if (!error && hasAddress) {
       const { error: addrErr } = await supabase
         .from("job_addresses")
         .upsert({ job_id: jobId, ...address });
       if (addrErr) addressError = addrErr.message;
       else setJobAddresses((prev) => ({ ...prev, [jobId]: address }));
+    } else if (!error && jobAddresses[jobId]) {
+      const { error: addrErr } = await supabase.from("job_addresses").delete().eq("job_id", jobId);
+      if (addrErr) addressError = addrErr.message;
+      else
+        setJobAddresses((prev) => {
+          const next = { ...prev };
+          delete next[jobId];
+          return next;
+        });
     }
 
     setSavingEdit(false);
