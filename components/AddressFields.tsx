@@ -6,6 +6,7 @@ import { GOOGLE_MAPS_API_KEY, addressFromPlace, loadPlacesLibrary } from "@/lib/
 
 const MIN_QUERY_LENGTH = 3;
 const DEBOUNCE_MS = 250;
+const ADDRESS_TYPES = ["street_address", "premise", "subpremise", "route"];
 
 export default function AddressFields({
   value,
@@ -50,6 +51,7 @@ export default function AddressFields({
         sessionToken.current ??= new places.AutocompleteSessionToken();
         const { suggestions: results } = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
           input,
+          includedPrimaryTypes: ADDRESS_TYPES,
           sessionToken: sessionToken.current,
         });
         if (requestId !== latestRequest.current) return;
