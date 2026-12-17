@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { formatScheduledDate } from "@/lib/jobSchedule";
 
 type TradeRate = {
   trade: string;
@@ -27,6 +28,7 @@ type AdminJob = {
   trade: string;
   service_area: string;
   urgency?: string;
+  scheduled_date?: string | null;
   preferred_time?: string;
   property_type?: string;
   materials_provided?: string;
@@ -513,6 +515,7 @@ export default function AdminDashboardPage() {
                   <p className="font-bold text-[#0B1F44]">{job.title}</p>
                   <p className="text-xs text-slate-500">
                     {job.trade} &bull; {job.service_area}
+                    {job.scheduled_date ? ` • ${formatScheduledDate(job.scheduled_date)}` : ""}
                     {job.property_type ? ` • ${job.property_type}` : ""}
                     {job.materials_provided ? ` • ${job.materials_provided}` : ""}
                   </p>

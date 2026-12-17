@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import JobCalendar from "@/components/JobCalendar";
+import { formatScheduledDate } from "@/lib/jobSchedule";
 
 type TradeRate = {
   trade: string;
@@ -36,6 +38,7 @@ type JobRow = {
   trade: string;
   service_area: string;
   urgency?: string;
+  scheduled_date?: string | null;
   preferred_time?: string;
   property_type?: string;
   materials_provided?: string;
@@ -110,6 +113,7 @@ export default function WorkersPortalPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [profile, setProfile] = useState<WorkerProfile | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [jobs, setJobs] = useState<JobRow[]>([]);
@@ -778,12 +782,29 @@ export default function WorkersPortalPage() {
 
       {/* Visual Job Stickers Feed */}
       <section className="space-y-4">
-        <div>
-          <h2 className="text-xl font-bold text-[#0B1F44]">
-            Your Assigned &amp; Available Jobs ({jobs.length})
-          </h2>
-          <p className="text-sm text-slate-500">Review urgency, timing, property details, and job scopes</p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold text-[#0B1F44]">
+              Your Assigned &amp; Available Jobs ({jobs.length})
+            </h2>
+            <p className="text-sm text-slate-500">Review urgency, timing, property details, and job scopes</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCalendar((v) => !v)}
+            className="text-sm font-semibold text-blue-700 hover:underline"
+          >
+            {showCalendar ? "Hide calendar" : "View my schedule"}
+          </button>
         </div>
+
+        {showCalendar && (
+          <JobCalendar
+            jobs={jobs.filter((j) => j.assigned_worker_id === userId)}
+            title="Your Schedule"
+            emptyText="Jobs you're assigned to will appear here on their scheduled date."
+          />
+        )}
 
         {jobs.length === 0 ? (
           <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">
@@ -802,7 +823,8 @@ export default function WorkersPortalPage() {
               return (
                 <div
                   key={job.id}
-                  className={`rounded-2xl border p-6 shadow-sm hover:shadow-md transition space-y-4 ${urg.border} ${
+                  id={`job-${job.id}`}
+                  className={`scroll-mt-24 rounded-2xl border p-6 shadow-sm hover:shadow-md transition space-y-4 ${urg.border} ${
                     isAssignedToMe ? "bg-emerald-50/40" : "bg-white"
                   }`}
                 >
@@ -854,11 +876,12 @@ export default function WorkersPortalPage() {
                     </div>
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Preferred Time
+                        Scheduled
                       </p>
                       <p className="font-bold text-[#0B1F44] truncate mt-0.5">
-                        {job.preferred_time || "Flexible"}
+                        {formatScheduledDate(job.scheduled_date)}
                       </p>
+                      <p className="text-[11px] text-slate-500 truncate">{job.preferred_time || "Flexible"}</p>
                     </div>
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">

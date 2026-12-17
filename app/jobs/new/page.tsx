@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { TIME_WINDOWS, todayISO } from "@/lib/jobSchedule";
 
 type TradeRate = {
   trade: string;
@@ -84,7 +85,8 @@ export default function NewJobPage() {
   const [trade, setTrade] = useState("Plumbing");
   const [serviceArea, setServiceArea] = useState("");
   const [urgency, setUrgency] = useState("standard");
-  const [preferredTime, setPreferredTime] = useState("");
+  const [scheduledDate, setScheduledDate] = useState("");
+  const [preferredTime, setPreferredTime] = useState("Flexible / Any time");
   const [propertyType, setPropertyType] = useState("Apartment / Condo");
   const [materialsProvided, setMaterialsProvided] = useState("Pro supplies parts");
   const [description, setDescription] = useState("");
@@ -245,6 +247,7 @@ export default function NewJobPage() {
       trade,
       service_area: serviceArea.trim(),
       urgency,
+      scheduled_date: scheduledDate || null,
       preferred_time: preferredTime.trim() || "Flexible / Any time",
       property_type: propertyType,
       materials_provided: materialsProvided,
@@ -405,15 +408,30 @@ export default function NewJobPage() {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Preferred Day &amp; Time</label>
-            <input
-              required
-              type="text"
-              value={preferredTime}
-              onChange={(e) => setPreferredTime(e.target.value)}
-              placeholder="e.g., Tomorrow morning 9am–12pm, or Weekdays"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
-            />
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Preferred Date &amp; Time</label>
+            <div className="flex gap-2">
+              <input
+                required
+                type="date"
+                min={todayISO()}
+                value={scheduledDate}
+                onChange={(e) => setScheduledDate(e.target.value)}
+                aria-label="Preferred date"
+                className="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
+              />
+              <select
+                value={preferredTime}
+                onChange={(e) => setPreferredTime(e.target.value)}
+                aria-label="Preferred time window"
+                className="flex-1 min-w-0 rounded-xl border border-slate-300 px-2 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
+              >
+                {TIME_WINDOWS.map((w) => (
+                  <option key={w} value={w}>
+                    {w}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
