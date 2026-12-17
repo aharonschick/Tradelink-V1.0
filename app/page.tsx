@@ -110,50 +110,39 @@ function formatTimeAgo(isoDate?: string) {
   return `${Math.floor(diffHours / 24)}d ago`;
 }
 
-function WalkingBob() {
+function SittingBob() {
   return (
-    <div className="relative w-full h-28 overflow-hidden pointer-events-none select-none -mb-2">
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute left-1 -top-[76px] w-[72px] sm:left-2 sm:-top-[119px] sm:w-[110px] z-20 aspect-[752/1296]"
+    >
       <style>{`
-        @keyframes bobPatrol {
-          0% {
-            left: 1%;
-            transform: scaleX(1);
-          }
-          47% {
-            left: calc(100% - 96px);
-            transform: scaleX(1);
-          }
-          50% {
-            left: calc(100% - 96px);
-            transform: scaleX(-1);
-          }
-          97% {
-            left: 1%;
-            transform: scaleX(-1);
-          }
-          100% {
-            left: 1%;
-            transform: scaleX(1);
-          }
+        @keyframes bobLegSway {
+          0%, 100% { transform: rotate(5deg); }
+          50% { transform: rotate(-5deg); }
         }
-        .bob-walker {
-          position: absolute;
-          bottom: 0;
-          animation: bobPatrol 16s linear infinite;
+        .bob-leg {
+          transform-origin: 50% 3%;
+          animation: bobLegSway 3.2s ease-in-out infinite;
+        }
+        .bob-leg-right {
+          animation-delay: -1.6s;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .bob-leg { animation: none; }
         }
       `}</style>
-
-      <div className="bob-walker">
-        <video
-          src="/bob.mp4"
-          autoPlay
-          loop
-          muted
-          playsInline
-          aria-label="Bob the TradeLink assistant"
-          className="h-28 w-auto object-contain mix-blend-multiply"
-        />
-      </div>
+      <img
+        src="/bob-sit-leg-left.png"
+        alt=""
+        className="bob-leg absolute top-[64.2%] left-[18.09%] w-[31.91%]"
+      />
+      <img
+        src="/bob-sit-leg-right.png"
+        alt=""
+        className="bob-leg bob-leg-right absolute top-[64.2%] left-[50%] w-[33.24%]"
+      />
+      <img src="/bob-sit-body.png" alt="" className="absolute top-0 left-0 w-full" />
     </div>
   );
 }
@@ -695,12 +684,11 @@ export default function HomePage() {
           TradeLink helps you find the perfect person for any job, with the ability to message, track, and pay all on one platform.
         </p>
 
-        {/* Search Bar with Looping Video Bob */}
-        <div className="max-w-3xl mx-auto pt-1">
-          <WalkingBob />
-
+        {/* Search Bar with Bob sitting on it */}
+        <div className="max-w-3xl mx-auto pt-24 sm:pt-32">
           <div className="relative z-10 max-w-2xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center bg-white border border-slate-300 rounded-2xl p-1.5 shadow-sm focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition">
-            <div className="flex items-center flex-1 px-3 py-2">
+            <SittingBob />
+            <div className="flex items-center flex-1 pl-[72px] sm:pl-[104px] pr-3 py-2">
               <svg
                 className="w-5 h-5 text-slate-400 mr-2.5 shrink-0"
                 fill="none"
