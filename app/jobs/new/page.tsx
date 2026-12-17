@@ -137,9 +137,15 @@ export default function NewJobPage() {
     setBobLoading(true);
     setStatusMessage(null);
     try {
+      const accessToken = supabase
+        ? (await supabase.auth.getSession()).data.session?.access_token
+        : undefined;
       const res = await fetch("/api/bob", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({ issue: bobPrompt, trade }),
       });
       if (res.ok) {
@@ -308,6 +314,7 @@ export default function NewJobPage() {
             type="text"
             value={bobPrompt}
             onChange={(e) => setBobPrompt(e.target.value)}
+            maxLength={2000}
             placeholder="e.g., Kitchen sink pipe is dripping underneath the cabinet"
             className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />

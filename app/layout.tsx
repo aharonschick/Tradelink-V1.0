@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import LayoutShell from "@/components/LayoutShell";
+import LayoutShell from "@/components/layoutshell";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({

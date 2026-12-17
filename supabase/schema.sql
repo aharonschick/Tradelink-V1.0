@@ -1,4 +1,14 @@
 -- TradeLink Marketplace Schema
+-- Safe to re-run: every statement is idempotent.
+
+-- =========================================================
+-- Tables
+-- =========================================================
+
+create table if not exists public.admin_users (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
 
 create table if not exists public.worker_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -12,10 +22,18 @@ create table if not exists public.worker_profiles (
   created_at timestamptz not null default now()
 );
 
+alter table public.worker_profiles add column if not exists age integer;
+alter table public.worker_profiles add column if not exists phone text;
+alter table public.worker_profiles add column if not exists languages text;
+alter table public.worker_profiles add column if not exists trade_rates jsonb not null default '[]'::jsonb;
+alter table public.worker_profiles add column if not exists id_document_url text;
+alter table public.worker_profiles add column if not exists selfie_url text;
+alter table public.worker_profiles add column if not exists avatar_url text;
+
 create table if not exists public.repair_jobs (
   id uuid primary key default gen_random_uuid(),
   homeowner_id uuid not null references auth.users(id) on delete cascade,
-  assigned_worker_id uuid references public.worker_profiles(id),
+  assigned_worker_id uuid references public.worker_profiles(id) on delete set null,
   title text not null,
   trade text not null,
   service_area text not null,
@@ -24,6 +42,17 @@ create table if not exists public.repair_jobs (
   status text not null default 'open',
   created_at timestamptz not null default now()
 );
+
+alter table public.repair_jobs add column if not exists urgency text;
+alter table public.repair_jobs add column if not exists preferred_time text;
+alter table public.repair_jobs add column if not exists property_type text;
+alter table public.repair_jobs add column if not exists materials_provided text;
+
+-- Deleting a worker account should unassign their jobs instead of failing.
+alter table public.repair_jobs drop constraint if exists repair_jobs_assigned_worker_id_fkey;
+alter table public.repair_jobs
+  add constraint repair_jobs_assigned_worker_id_fkey
+  foreign key (assigned_worker_id) references public.worker_profiles(id) on delete set null;
 
 create table if not exists public.job_bids (
   id uuid primary key default gen_random_uuid(),
@@ -43,51 +72,145 @@ create table if not exists public.job_messages (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.job_reviews (
+  id uuid primary key default gen_random_uuid(),
+  job_id uuid not null unique references public.repair_jobs(id) on delete cascade,
+  worker_id uuid not null references public.worker_profiles(id) on delete cascade,
+  homeowner_id uuid not null references auth.users(id) on delete cascade,
+  rating integer not null check (rating between 1 and 5),
+  comment text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.admin_users enable row level security;
 alter table public.worker_profiles enable row level security;
 alter table public.repair_jobs enable row level security;
 alter table public.job_bids enable row level security;
 alter table public.job_messages enable row level security;
+alter table public.job_reviews enable row level security;
 
--- Prevent workers from self-verifying
+-- =========================================================
+-- Helper functions
+-- =========================================================
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.admin_users where user_id = auth.uid());
+$$;
+
+-- Homeowner, assigned worker, or a worker who has bid on the job.
+create or replace function public.is_job_participant(target_job_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.repair_jobs rj
+    where rj.id = target_job_id
+      and (rj.homeowner_id = auth.uid() or rj.assigned_worker_id = auth.uid())
+  ) or exists (
+    select 1 from public.job_bids jb
+    where jb.job_id = target_job_id and jb.worker_id = auth.uid()
+  );
+$$;
+
+-- Only admins (or the service role) can change verification status.
+-- Non-admin changes are ignored rather than rejected so workers can re-save their profile.
 create or replace function public.prevent_worker_self_verify()
-returns trigger as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
 begin
-  if new.is_verified is distinct from old.is_verified and auth.role() = 'authenticated' then
-    raise exception 'Workers cannot modify their own verification status.';
+  if auth.role() = 'authenticated' and not public.is_admin() then
+    if tg_op = 'INSERT' then
+      new.is_verified := false;
+    else
+      new.is_verified := old.is_verified;
+    end if;
   end if;
   return new;
 end;
-$$ language plpgsql;
+$$;
 
 drop trigger if exists trg_prevent_worker_self_verify on public.worker_profiles;
 create trigger trg_prevent_worker_self_verify
-before update on public.worker_profiles
+before insert or update on public.worker_profiles
 for each row execute function public.prevent_worker_self_verify();
 
+-- =========================================================
 -- RLS Policies
+-- =========================================================
+
+-- admin_users
+drop policy if exists "Users can check own admin status" on public.admin_users;
+create policy "Users can check own admin status"
+  on public.admin_users for select
+  using (auth.uid() = user_id);
+
+-- worker_profiles
+drop policy if exists "Public can view verified workers" on public.worker_profiles;
 create policy "Public can view verified workers"
   on public.worker_profiles for select
-  using (is_verified = true or auth.uid() = id);
+  using (is_verified = true or auth.uid() = id or public.is_admin());
 
+drop policy if exists "Workers can insert own profile" on public.worker_profiles;
 create policy "Workers can insert own profile"
   on public.worker_profiles for insert
   with check (auth.uid() = id);
 
+drop policy if exists "Workers can update own profile" on public.worker_profiles;
 create policy "Workers can update own profile"
   on public.worker_profiles for update
-  using (auth.uid() = id);
+  using (auth.uid() = id or public.is_admin())
+  with check (auth.uid() = id or public.is_admin());
 
+drop policy if exists "Admins can delete worker profiles" on public.worker_profiles;
+create policy "Admins can delete worker profiles"
+  on public.worker_profiles for delete
+  using (public.is_admin());
+
+-- repair_jobs
+drop policy if exists "Public can view open repair jobs" on public.repair_jobs;
 create policy "Public can view open repair jobs"
   on public.repair_jobs for select
-  using (status = 'open' or auth.uid() = homeowner_id or auth.uid() = assigned_worker_id);
+  using (
+    status = 'open'
+    or auth.uid() = homeowner_id
+    or auth.uid() = assigned_worker_id
+    or public.is_admin()
+  );
 
+drop policy if exists "Homeowners can create jobs" on public.repair_jobs;
 create policy "Homeowners can create jobs"
   on public.repair_jobs for insert
   with check (auth.uid() = homeowner_id);
 
+drop policy if exists "Homeowners can update own jobs" on public.repair_jobs;
+create policy "Homeowners can update own jobs"
+  on public.repair_jobs for update
+  using (auth.uid() = homeowner_id or public.is_admin())
+  with check (auth.uid() = homeowner_id or public.is_admin());
+
+drop policy if exists "Homeowners can delete own jobs" on public.repair_jobs;
+create policy "Homeowners can delete own jobs"
+  on public.repair_jobs for delete
+  using (auth.uid() = homeowner_id or public.is_admin());
+
+-- job_bids
+drop policy if exists "Verified workers in trade can bid on open jobs" on public.job_bids;
 create policy "Verified workers in trade can bid on open jobs"
   on public.job_bids for insert
   with check (
+    worker_id = auth.uid() and
     exists (
       select 1 from public.worker_profiles wp
       join public.repair_jobs rj on rj.id = job_id
@@ -98,33 +221,180 @@ create policy "Verified workers in trade can bid on open jobs"
     )
   );
 
+drop policy if exists "Job participants can view bids" on public.job_bids;
 create policy "Job participants can view bids"
   on public.job_bids for select
   using (
     auth.uid() = worker_id or
+    public.is_admin() or
     exists (
       select 1 from public.repair_jobs rj
       where rj.id = job_id and rj.homeowner_id = auth.uid()
     )
   );
 
-create policy "Assigned participants can read messages"
-  on public.job_messages for select
+drop policy if exists "Homeowners can accept or decline bids" on public.job_bids;
+create policy "Homeowners can accept or decline bids"
+  on public.job_bids for update
   using (
+    public.is_admin() or
     exists (
       select 1 from public.repair_jobs rj
-      where rj.id = job_id
-        and (rj.homeowner_id = auth.uid() or rj.assigned_worker_id = auth.uid())
+      where rj.id = job_id and rj.homeowner_id = auth.uid()
     )
   );
 
-create policy "Assigned participants can send messages"
+-- job_messages
+drop policy if exists "Assigned participants can read messages" on public.job_messages;
+drop policy if exists "Job participants can read messages" on public.job_messages;
+create policy "Job participants can read messages"
+  on public.job_messages for select
+  using (public.is_job_participant(job_id) or public.is_admin());
+
+drop policy if exists "Assigned participants can send messages" on public.job_messages;
+drop policy if exists "Job participants can send messages" on public.job_messages;
+create policy "Job participants can send messages"
   on public.job_messages for insert
+  with check (auth.uid() = sender_id and public.is_job_participant(job_id));
+
+-- job_reviews
+drop policy if exists "Anyone can read reviews" on public.job_reviews;
+create policy "Anyone can read reviews"
+  on public.job_reviews for select
+  using (true);
+
+drop policy if exists "Homeowners can review their assigned worker" on public.job_reviews;
+create policy "Homeowners can review their assigned worker"
+  on public.job_reviews for insert
   with check (
-    auth.uid() = sender_id and
+    auth.uid() = homeowner_id and
     exists (
       select 1 from public.repair_jobs rj
       where rj.id = job_id
-        and (rj.homeowner_id = auth.uid() or rj.assigned_worker_id = auth.uid())
+        and rj.homeowner_id = auth.uid()
+        and rj.assigned_worker_id = worker_id
     )
   );
+
+-- =========================================================
+-- RPC functions
+-- =========================================================
+
+create or replace function public.admin_list_users()
+returns table (
+  id uuid,
+  email text,
+  full_name text,
+  role text,
+  phone text,
+  service_area text,
+  is_verified boolean,
+  created_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Admin access required.';
+  end if;
+
+  return query
+  select
+    u.id,
+    u.email::text,
+    coalesce(wp.full_name, u.raw_user_meta_data->>'full_name', '')::text,
+    case
+      when au.user_id is not null then 'admin'
+      when wp.id is not null then 'pro'
+      else 'homeowner'
+    end::text,
+    coalesce(wp.phone, u.raw_user_meta_data->>'phone', '')::text,
+    coalesce(wp.service_area, u.raw_user_meta_data->>'service_area', '')::text,
+    coalesce(wp.is_verified, false),
+    u.created_at
+  from auth.users u
+  left join public.worker_profiles wp on wp.id = u.id
+  left join public.admin_users au on au.user_id = u.id
+  order by u.created_at desc;
+end;
+$$;
+
+create or replace function public.admin_delete_user(target_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Admin access required.';
+  end if;
+  if exists (select 1 from public.admin_users where user_id = target_user_id) then
+    raise exception 'Admin accounts cannot be deleted here.';
+  end if;
+  delete from auth.users where id = target_user_id;
+end;
+$$;
+
+create or replace function public.delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in.';
+  end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
+revoke execute on function public.admin_list_users() from public, anon;
+revoke execute on function public.admin_delete_user(uuid) from public, anon;
+revoke execute on function public.delete_own_account() from public, anon;
+grant execute on function public.admin_list_users() to authenticated;
+grant execute on function public.admin_delete_user(uuid) to authenticated;
+grant execute on function public.delete_own_account() to authenticated;
+
+-- =========================================================
+-- Storage
+-- Files are stored under "<user id>/..." in each bucket.
+-- =========================================================
+
+insert into storage.buckets (id, name, public)
+values ('worker-verification', 'worker-verification', false)
+on conflict (id) do nothing;
+
+insert into storage.buckets (id, name, public)
+values ('worker-avatars', 'worker-avatars', true)
+on conflict (id) do nothing;
+
+drop policy if exists "Workers manage own verification docs" on storage.objects;
+create policy "Workers manage own verification docs"
+  on storage.objects for all
+  to authenticated
+  using (bucket_id = 'worker-verification' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'worker-verification' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "Admins can view verification docs" on storage.objects;
+create policy "Admins can view verification docs"
+  on storage.objects for select
+  to authenticated
+  using (bucket_id = 'worker-verification' and public.is_admin());
+
+drop policy if exists "Workers manage own avatars" on storage.objects;
+create policy "Workers manage own avatars"
+  on storage.objects for all
+  to authenticated
+  using (bucket_id = 'worker-avatars' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'worker-avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- =========================================================
+-- Make yourself an admin (run once, with your own email):
+--   insert into public.admin_users (user_id)
+--   select id from auth.users where email = 'you@example.com';
+-- =========================================================
