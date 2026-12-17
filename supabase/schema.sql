@@ -29,6 +29,8 @@ alter table public.worker_profiles add column if not exists trade_rates jsonb no
 alter table public.worker_profiles add column if not exists id_document_url text;
 alter table public.worker_profiles add column if not exists selfie_url text;
 alter table public.worker_profiles add column if not exists avatar_url text;
+alter table public.worker_profiles add column if not exists average_rating numeric not null default 0;
+alter table public.worker_profiles add column if not exists review_count integer not null default 0;
 
 create table if not exists public.repair_jobs (
   id uuid primary key default gen_random_uuid(),
@@ -121,8 +123,9 @@ as $$
   );
 $$;
 
--- Only admins (or the service role) can change verification status.
+-- Only admins (or the service role) can change verification status and ratings.
 -- Non-admin changes are ignored rather than rejected so workers can re-save their profile.
+-- Ratings are also writable by refresh_worker_rating(), which sets tradelink.rating_refresh.
 create or replace function public.prevent_worker_self_verify()
 returns trigger
 language plpgsql
@@ -133,8 +136,14 @@ begin
   if auth.role() = 'authenticated' and not public.is_admin() then
     if tg_op = 'INSERT' then
       new.is_verified := false;
+      new.average_rating := 0;
+      new.review_count := 0;
     else
       new.is_verified := old.is_verified;
+      if coalesce(current_setting('tradelink.rating_refresh', true), '') <> 'on' then
+        new.average_rating := old.average_rating;
+        new.review_count := old.review_count;
+      end if;
     end if;
   end if;
   return new;
@@ -145,6 +154,58 @@ drop trigger if exists trg_prevent_worker_self_verify on public.worker_profiles;
 create trigger trg_prevent_worker_self_verify
 before insert or update on public.worker_profiles
 for each row execute function public.prevent_worker_self_verify();
+
+-- Keep worker_profiles.average_rating / review_count in sync with job_reviews.
+create or replace function public.refresh_worker_rating()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  target uuid;
+begin
+  perform set_config('tradelink.rating_refresh', 'on', true);
+  for target in
+    select distinct w from unnest(array[
+      case when tg_op <> 'INSERT' then old.worker_id end,
+      case when tg_op <> 'DELETE' then new.worker_id end
+    ]) as w
+    where w is not null
+  loop
+    update public.worker_profiles wp
+    set average_rating = coalesce(r.avg_rating, 0),
+        review_count = r.cnt
+    from (
+      select round(avg(rating)::numeric, 2) as avg_rating, count(*)::integer as cnt
+      from public.job_reviews
+      where worker_id = target
+    ) r
+    where wp.id = target;
+  end loop;
+  perform set_config('tradelink.rating_refresh', 'off', true);
+  return null;
+end;
+$$;
+
+drop trigger if exists trg_refresh_worker_rating on public.job_reviews;
+create trigger trg_refresh_worker_rating
+after insert or update or delete on public.job_reviews
+for each row execute function public.refresh_worker_rating();
+
+-- Backfill ratings for reviews that existed before the trigger.
+update public.worker_profiles wp
+set average_rating = coalesce(r.avg_rating, 0),
+    review_count = coalesce(r.cnt, 0)
+from (
+  select wp2.id, round(avg(jr.rating)::numeric, 2) as avg_rating, count(jr.id)::integer as cnt
+  from public.worker_profiles wp2
+  left join public.job_reviews jr on jr.worker_id = wp2.id
+  group by wp2.id
+) r
+where wp.id = r.id
+  and (wp.average_rating is distinct from coalesce(r.avg_rating, 0)
+       or wp.review_count is distinct from coalesce(r.cnt, 0));
 
 -- =========================================================
 -- RLS Policies
