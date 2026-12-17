@@ -107,6 +107,13 @@ export default function NewJobPage() {
   const [statusMessage, setStatusMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
   useEffect(() => {
+    const date = new URLSearchParams(window.location.search).get("date");
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= todayISO()) {
+      setScheduledDate(date);
+    }
+  }, []);
+
+  useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
     const client = supabase;
 

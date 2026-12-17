@@ -28,10 +28,12 @@ export default function JobCalendar({
   jobs,
   title = "Calendar",
   emptyText = "No scheduled jobs yet.",
+  onDayClick,
 }: {
   jobs: CalendarJob[];
   title?: string;
   emptyText?: string;
+  onDayClick?: (isoDate: string) => void;
 }) {
   const [month, setMonth] = useState(() => {
     const upcoming = jobs
@@ -114,22 +116,49 @@ export default function JobCalendar({
           const key = toISODate(date);
           const dayJobs = jobsByDay.get(key) || [];
           const isToday = key === todayKey;
+          const clickable = !!onDayClick && key >= todayKey;
           return (
             <div
               key={key}
-              className={`min-h-[4.5rem] rounded-lg border p-1 text-left ${
+              role={clickable ? "button" : undefined}
+              tabIndex={clickable ? 0 : undefined}
+              title={clickable ? "Post a job on this day" : undefined}
+              onClick={clickable ? () => onDayClick(key) : undefined}
+              onKeyDown={
+                clickable
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onDayClick(key);
+                      }
+                    }
+                  : undefined
+              }
+              className={`group min-h-[4.5rem] rounded-lg border p-1 text-left ${
                 isToday ? "border-blue-500 bg-blue-50/40" : "border-slate-200"
+              } ${clickable ? "cursor-pointer hover:border-blue-400 hover:bg-blue-50/60" : ""} ${
+                onDayClick && !clickable ? "bg-slate-50/60" : ""
               }`}
             >
-              <div className={`text-[11px] font-semibold ${isToday ? "text-blue-700" : "text-slate-500"}`}>
-                {date.getDate()}
+              <div className="flex items-center justify-between">
+                <span className={`text-[11px] font-semibold ${isToday ? "text-blue-700" : "text-slate-500"}`}>
+                  {date.getDate()}
+                </span>
+                {clickable && (
+                  <span className="text-[11px] font-bold text-blue-600 opacity-0 group-hover:opacity-100">
+                    +
+                  </span>
+                )}
               </div>
               <div className="space-y-0.5 mt-0.5">
                 {dayJobs.slice(0, MAX_CHIPS_PER_DAY).map((job) => (
                   <button
                     key={job.id}
                     type="button"
-                    onClick={() => scrollToJob(job.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      scrollToJob(job.id);
+                    }}
                     title={`${job.title}${job.preferred_time ? ` — ${job.preferred_time}` : ""}`}
                     className={`block w-full truncate rounded border px-1 py-0.5 text-[10px] font-semibold ${chipColor(job.status)}`}
                   >
