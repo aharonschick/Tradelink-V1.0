@@ -96,6 +96,7 @@ export default function NewJobPage() {
   // Worker search list for "search_workers" and "auto_select"
   const [availableWorkers, setAvailableWorkers] = useState<WorkerOption[]>([]);
   const [workerSearch, setWorkerSearch] = useState("");
+  const [workerSort, setWorkerSort] = useState<"rating" | "price_low" | "experience">("rating");
   const [selectedWorkerId, setSelectedWorkerId] = useState<string>("");
 
   const [bobPrompt, setBobPrompt] = useState("");
@@ -278,6 +279,19 @@ export default function NewJobPage() {
       (w.languages || "").toLowerCase().includes(q) ||
       w.bio.toLowerCase().includes(q);
     return matchesTrade && matchesQuery;
+  });
+
+  const sortedWorkers = [...filteredWorkers].sort((a, b) => {
+    if (workerSort === "price_low") {
+      return getWorkerRateForTrade(a, trade) - getWorkerRateForTrade(b, trade);
+    }
+    if (workerSort === "experience") {
+      return (b.years_experience || 0) - (a.years_experience || 0);
+    }
+    return (
+      Number(b.average_rating || 0) - Number(a.average_rating || 0) ||
+      Number(b.review_count || 0) - Number(a.review_count || 0)
+    );
   });
 
   const priorityLabels: Record<string, string> = {
@@ -496,21 +510,33 @@ export default function NewJobPage() {
 
           {matchMode === "search_workers" && (
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-              <input
-                type="text"
-                value={workerSearch}
-                onChange={(e) => setWorkerSearch(e.target.value)}
-                placeholder={`Filter verified ${trade} pros by name, area, or language...`}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0B1F44]"
-              />
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={workerSearch}
+                  onChange={(e) => setWorkerSearch(e.target.value)}
+                  placeholder={`Filter verified ${trade} pros by name, area, or language...`}
+                  className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0B1F44]"
+                />
+                <select
+                  value={workerSort}
+                  onChange={(e) => setWorkerSort(e.target.value as typeof workerSort)}
+                  aria-label="Sort pros"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
+                >
+                  <option value="rating">Top rated</option>
+                  <option value="price_low">Lowest price</option>
+                  <option value="experience">Most experienced</option>
+                </select>
+              </div>
 
-              {filteredWorkers.length === 0 ? (
+              {sortedWorkers.length === 0 ? (
                 <p className="text-xs text-slate-500 py-2">
                   No verified {trade} pros found matching your filter. Try &ldquo;Have Workers Bid&rdquo; to reach all local pros!
                 </p>
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                  {filteredWorkers.map((worker) => {
+                  {sortedWorkers.map((worker) => {
                     const isSelected = selectedWorkerId === worker.id;
                     const rateForTrade = getWorkerRateForTrade(worker, trade);
                     const reviewCount = Number(worker.review_count || 0);

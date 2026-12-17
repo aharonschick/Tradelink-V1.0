@@ -26,6 +26,19 @@ type WorkerProfile = {
   trade_rates?: TradeRate[];
 };
 
+type WorkerSort = "rating" | "price_low" | "experience";
+
+function getDisplayRate(worker: WorkerProfile, trade: string): number {
+  if (trade !== "All" && Array.isArray(worker.trade_rates)) {
+    const match = worker.trade_rates.find((tr) => tr.trade.toLowerCase() === trade.toLowerCase());
+    if (match) return Number(match.hourly_rate) || worker.hourly_rate;
+  }
+  if (Array.isArray(worker.trade_rates) && worker.trade_rates.length > 0) {
+    return Math.min(...worker.trade_rates.map((tr) => Number(tr.hourly_rate) || worker.hourly_rate));
+  }
+  return worker.hourly_rate;
+}
+
 type JobRow = {
   id: string;
   title: string;
@@ -147,6 +160,7 @@ export default function HomePage() {
   // Homeowner / Public state
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTrade, setSelectedTrade] = useState("All");
+  const [workerSort, setWorkerSort] = useState<WorkerSort>("rating");
   const [workers, setWorkers] = useState<WorkerProfile[]>(DEMO_WORKERS);
   const [expandedWorkerId, setExpandedWorkerId] = useState<string | null>(null);
 
@@ -653,6 +667,19 @@ export default function HomePage() {
     return matchesTrade && matchesQuery;
   });
 
+  const sortedWorkers = [...filteredWorkers].sort((a, b) => {
+    if (workerSort === "price_low") {
+      return getDisplayRate(a, selectedTrade) - getDisplayRate(b, selectedTrade);
+    }
+    if (workerSort === "experience") {
+      return (b.years_experience || 0) - (a.years_experience || 0);
+    }
+    return (
+      Number(b.average_rating || 0) - Number(a.average_rating || 0) ||
+      Number(b.review_count || 0) - Number(a.review_count || 0)
+    );
+  });
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-10 space-y-14">
       {/* Hero Section */}
@@ -747,18 +774,32 @@ export default function HomePage() {
               Click any pro&apos;s card to view all their trades &amp; hourly wages, or open their full profile &amp; reviews
             </p>
           </div>
-          <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
-            Match with a Pro &rarr;
-          </Link>
+          <div className="flex items-center gap-3 shrink-0">
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-500">
+              Sort by
+              <select
+                value={workerSort}
+                onChange={(e) => setWorkerSort(e.target.value as WorkerSort)}
+                className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0B1F44] focus:outline-none focus:border-blue-600"
+              >
+                <option value="rating">Top rated</option>
+                <option value="price_low">Lowest price</option>
+                <option value="experience">Most experienced</option>
+              </select>
+            </label>
+            <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
+              Match with a Pro &rarr;
+            </Link>
+          </div>
         </div>
 
-        {filteredWorkers.length === 0 ? (
+        {sortedWorkers.length === 0 ? (
           <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">
             No verified pros match your current search filter.
           </div>
         ) : (
           <div className="grid md:grid-cols-3 gap-6 items-start">
-            {filteredWorkers.map((worker) => {
+            {sortedWorkers.map((worker) => {
               const rates: TradeRate[] =
                 Array.isArray(worker.trade_rates) && worker.trade_rates.length > 0
                   ? worker.trade_rates
