@@ -114,7 +114,7 @@ function SittingBob() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none select-none absolute left-1 -top-[76px] w-[72px] sm:left-2 sm:-top-[119px] sm:w-[110px] z-20 aspect-[752/1296]"
+      className="pointer-events-none select-none absolute left-1 -top-[76px] w-[72px] sm:left-2 sm:-top-[151px] sm:w-[140px] z-20 aspect-[752/1296]"
     >
       <style>{`
         @keyframes bobLegSway {
@@ -142,7 +142,7 @@ function SittingBob() {
         alt=""
         className="bob-leg bob-leg-right absolute top-[64.2%] left-[50%] w-[33.24%]"
       />
-      <img src="/bob-sit-body.png" alt="" className="absolute top-0 left-0 w-full" />
+      <img src="/bob-sit-body.webp" alt="" className="absolute top-0 left-0 w-full" />
     </div>
   );
 }
@@ -685,10 +685,10 @@ export default function HomePage() {
         </p>
 
         {/* Search Bar with Bob sitting on it */}
-        <div className="max-w-3xl mx-auto pt-24 sm:pt-32">
-          <div className="relative z-10 max-w-2xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center bg-white border border-slate-300 rounded-2xl p-1.5 shadow-sm focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition">
+        <div className="max-w-3xl mx-auto pt-24 sm:pt-40">
+          <div className="relative z-10 max-w-2xl mx-auto sm:mb-9 flex flex-col sm:flex-row items-stretch sm:items-center bg-white border border-slate-300 rounded-2xl p-1.5 shadow-sm focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 transition">
             <SittingBob />
-            <div className="flex items-center flex-1 pl-[72px] sm:pl-[104px] pr-3 py-2">
+            <div className="flex items-center flex-1 pl-[72px] sm:pl-[132px] pr-3 py-2">
               <svg
                 className="w-5 h-5 text-slate-400 mr-2.5 shrink-0"
                 fill="none"
