@@ -6,6 +6,14 @@ import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import JobCalendar from "@/components/JobCalendar";
 import { TIME_WINDOWS, formatScheduledDate } from "@/lib/jobSchedule";
+import AddressFields from "@/components/AddressFields";
+import {
+  EMPTY_ADDRESS,
+  cleanAddress,
+  formatAddress,
+  toAddressMap,
+  type HomeAddress,
+} from "@/lib/address";
 
 interface WorkerSummary {
   id: string;
@@ -120,6 +128,8 @@ export default function DashboardPage() {
   const [showCalendar, setShowCalendar] = useState(false);
   const [jobsLoading, setJobsLoading] = useState(true);
   const [jobs, setJobs] = useState<JobItem[]>([]);
+  const [jobAddresses, setJobAddresses] = useState<Record<string, HomeAddress>>({});
+  const [editAddress, setEditAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
   const [workersById, setWorkersById] = useState<Record<string, WorkerSummary>>({});
   const [bidsByJob, setBidsByJob] = useState<Record<string, BidItem[]>>({});
   const [reviewsByJob, setReviewsByJob] = useState<Record<string, ReviewItem>>({});
@@ -196,6 +206,11 @@ export default function DashboardPage() {
 
       if (loadedJobs.length > 0) {
         const jobIds = loadedJobs.map((j) => j.id);
+        const { data: addressRows } = await supabase
+          .from("job_addresses")
+          .select("job_id, street, city, zip")
+          .in("job_id", jobIds);
+        if (isMounted && addressRows) setJobAddresses(toAddressMap(addressRows));
         const [bidsRes, reviewsRes] = await Promise.all([
           supabase
             .from("job_bids")
@@ -262,6 +277,7 @@ export default function DashboardPage() {
       setEditingJobId(null);
       return;
     }
+    setEditAddress(jobAddresses[job.id] || EMPTY_ADDRESS);
     setEditingJobId(job.id);
     setEditForm({
       title: job.title || "",
@@ -299,6 +315,16 @@ export default function DashboardPage() {
       .update(updates)
       .eq("id", jobId);
 
+    let addressError: string | null = null;
+    const address = cleanAddress(editAddress);
+    if (!error && address.street && address.city) {
+      const { error: addrErr } = await supabase
+        .from("job_addresses")
+        .upsert({ job_id: jobId, ...address });
+      if (addrErr) addressError = addrErr.message;
+      else setJobAddresses((prev) => ({ ...prev, [jobId]: address }));
+    }
+
     setSavingEdit(false);
 
     if (error) {
@@ -306,7 +332,11 @@ export default function DashboardPage() {
     } else {
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, ...updates } : j)));
       setEditingJobId(null);
-      setStatusBanner("Repair request updated!");
+      setStatusBanner(
+        addressError
+          ? `Job updated, but the address could not be saved: ${addressError}`
+          : "Repair request updated!"
+      );
     }
   }
 
@@ -623,6 +653,14 @@ export default function DashboardPage() {
                     </h3>
                   </div>
 
+                  {!isEditing && jobAddresses[job.id] && (
+                    <p className="text-xs text-slate-600">
+                      <span className="font-semibold text-[#0B1F44]">Address:</span>{" "}
+                      {formatAddress(jobAddresses[job.id])}{" "}
+                      <span className="text-slate-400">· only shared with your hired pro</span>
+                    </p>
+                  )}
+
                   {/* 2x2 Visual Spec Grid */}
                   {!isEditing && (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F3F2EE]/80 border border-slate-200/80 rounded-xl p-3.5 text-xs">
@@ -716,6 +754,21 @@ export default function DashboardPage() {
                             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
                           />
                         </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
+                          Job Address{" "}
+                          <span className="font-normal text-slate-500">
+                            (private, only shared with your hired pro)
+                          </span>
+                        </label>
+                        <AddressFields
+                          value={editAddress}
+                          onChange={setEditAddress}
+                          required={false}
+                          inputClassName="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
+                        />
                       </div>
 
                       <div className="grid sm:grid-cols-2 gap-3">

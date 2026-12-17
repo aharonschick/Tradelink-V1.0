@@ -85,12 +85,22 @@ create table if not exists public.job_reviews (
   created_at timestamptz not null default now()
 );
 
+-- Exact job address, kept out of repair_jobs because open jobs are visible to every pro.
+create table if not exists public.job_addresses (
+  job_id uuid primary key references public.repair_jobs(id) on delete cascade,
+  street text not null,
+  city text not null,
+  zip text,
+  created_at timestamptz not null default now()
+);
+
 alter table public.admin_users enable row level security;
 alter table public.worker_profiles enable row level security;
 alter table public.repair_jobs enable row level security;
 alter table public.job_bids enable row level security;
 alter table public.job_messages enable row level security;
 alter table public.job_reviews enable row level security;
+alter table public.job_addresses enable row level security;
 
 -- =========================================================
 -- Helper functions
@@ -337,6 +347,24 @@ create policy "Homeowners can review their assigned worker"
         and rj.assigned_worker_id = worker_id
     )
   );
+
+-- job_addresses: only the homeowner and the hired pro can see the exact address
+drop policy if exists "Homeowner and hired pro can view job address" on public.job_addresses;
+create policy "Homeowner and hired pro can view job address"
+  on public.job_addresses for select
+  using (
+    public.is_admin() or exists (
+      select 1 from public.repair_jobs rj
+      where rj.id = job_id
+        and (rj.homeowner_id = auth.uid() or rj.assigned_worker_id = auth.uid())
+    )
+  );
+
+drop policy if exists "Homeowners manage own job address" on public.job_addresses;
+create policy "Homeowners manage own job address"
+  on public.job_addresses for all
+  using (exists (select 1 from public.repair_jobs rj where rj.id = job_id and rj.homeowner_id = auth.uid()))
+  with check (exists (select 1 from public.repair_jobs rj where rj.id = job_id and rj.homeowner_id = auth.uid()));
 
 -- =========================================================
 -- RPC functions
