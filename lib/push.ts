@@ -67,7 +67,9 @@ export async function updatePushLanguage(lang: string) {
 
 /** Stops alerts on this device (also used on sign-out so the next user doesn't get them). */
 export async function disablePush() {
-  const sub = await currentPushSubscription().catch(() => null);
+  const reg = pushSupported() ? await navigator.serviceWorker.getRegistration() : undefined;
+  (await reg?.getNotifications().catch(() => []))?.forEach((n) => n.close());
+  const sub = (await reg?.pushManager.getSubscription()) || null;
   if (!sub) return;
   if (supabase) await supabase.rpc("delete_push_subscription", { p_endpoint: sub.endpoint });
   await sub.unsubscribe();
