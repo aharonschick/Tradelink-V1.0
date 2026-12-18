@@ -370,6 +370,16 @@ export default function DashboardPage() {
         setStatusBanner(t("Pick a pro for this job, or choose another way to find one."));
         return;
       }
+      const proChanged =
+        editForm.worker_id !== currentWorkerId || editForm.trade !== (job?.trade || "");
+      if (
+        proChanged &&
+        !(pros || []).some((w) => w.id === editForm.worker_id && workerOffersTrade(w, editForm.trade))
+      ) {
+        setSavingEdit(false);
+        setStatusBanner(t("Pick a pro who offers {trade}.", { trade: t(editForm.trade) }));
+        return;
+      }
       nextWorkerId = editForm.worker_id;
     } else if (modeChanged && editForm.match_mode === "auto_select") {
       const {
@@ -1028,7 +1038,7 @@ export default function DashboardPage() {
                             ) : (
                               (() => {
                                 const pros = verifiedWorkers.filter(
-                                  (w) => workerOffersTrade(w, editForm.trade) || w.id === editForm.worker_id
+                                  (w) => workerOffersTrade(w, editForm.trade)
                                 );
                                 return pros.length === 0 ? (
                                   <p className="text-xs text-slate-500">
@@ -1043,7 +1053,9 @@ export default function DashboardPage() {
                                     aria-label={t("Choose a pro")}
                                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
                                     options={[
-                                      ...(editForm.worker_id ? [] : [{ value: "", label: t("Choose a pro") }]),
+                                      ...(pros.some((w) => w.id === editForm.worker_id)
+                                        ? []
+                                        : [{ value: editForm.worker_id, label: t("Choose a pro") }]),
                                       ...pros.map((w) => ({
                                         value: w.id,
                                         label: `${w.full_name} · $${getWorkerRateForTrade(w, editForm.trade)}/${t("hr")}${
