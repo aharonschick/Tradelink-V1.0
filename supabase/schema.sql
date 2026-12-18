@@ -527,3 +527,173 @@ create policy "Workers manage own avatars"
 --   insert into public.admin_users (user_id)
 --   select id from auth.users where email = 'you@example.com';
 -- =========================================================
+
+-- In-app notifications (bell in the header). Rows are created only by the triggers below.
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  type text not null,
+  job_id uuid references public.repair_jobs(id) on delete set null,
+  job_title text,
+  actor_name text,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists notifications_user_idx on public.notifications (user_id, created_at desc);
+alter table public.notifications enable row level security;
+
+drop policy if exists "Users read own notifications" on public.notifications;
+create policy "Users read own notifications"
+  on public.notifications for select using (auth.uid() = user_id);
+drop policy if exists "Users mark own notifications read" on public.notifications;
+create policy "Users mark own notifications read"
+  on public.notifications for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users delete own notifications" on public.notifications;
+create policy "Users delete own notifications"
+  on public.notifications for delete using (auth.uid() = user_id);
+
+create or replace function public.add_notification(
+  p_user uuid, p_type text, p_job uuid, p_title text, p_actor text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_user is null or p_user = auth.uid() then
+    return;
+  end if;
+  -- Several unread messages in the same chat collapse into one notification.
+  if p_type = 'new_message' then
+    update public.notifications
+      set created_at = now()
+      where user_id = p_user and type = p_type and job_id = p_job
+        and actor_name is not distinct from p_actor and read_at is null;
+    if found then
+      return;
+    end if;
+  end if;
+  insert into public.notifications (user_id, type, job_id, job_title, actor_name)
+  values (p_user, p_type, p_job, p_title, p_actor);
+end;
+$$;
+revoke execute on function public.add_notification(uuid, text, uuid, text, text) from public, anon, authenticated;
+
+create or replace function public.notify_new_bid()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  j record;
+  pro_name text;
+begin
+  select id, title, homeowner_id into j from public.repair_jobs where id = new.job_id;
+  select full_name into pro_name from public.worker_profiles where id = new.worker_id;
+  perform public.add_notification(j.homeowner_id, 'new_quote', j.id, j.title, pro_name);
+  return new;
+end;
+$$;
+drop trigger if exists notify_new_bid on public.job_bids;
+create trigger notify_new_bid after insert on public.job_bids
+  for each row execute function public.notify_new_bid();
+
+create or replace function public.notify_new_message()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  j record;
+  sender_name text;
+begin
+  if new.worker_id is null then
+    return new;
+  end if;
+  select id, title, homeowner_id into j from public.repair_jobs where id = new.job_id;
+  if new.sender_id = new.worker_id then
+    select full_name into sender_name from public.worker_profiles where id = new.worker_id;
+    perform public.add_notification(j.homeowner_id, 'new_message', j.id, j.title, sender_name);
+  else
+    select coalesce(raw_user_meta_data->>'full_name', '') into sender_name
+      from auth.users where id = new.sender_id;
+    perform public.add_notification(new.worker_id, 'new_message', j.id, j.title, sender_name);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists notify_new_message on public.job_messages;
+create trigger notify_new_message after insert on public.job_messages
+  for each row execute function public.notify_new_message();
+
+create or replace function public.notify_job_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  bidder uuid;
+begin
+  if tg_op = 'INSERT' then
+    perform public.add_notification(new.assigned_worker_id, 'hired', new.id, new.title, null);
+    return new;
+  end if;
+
+  if new.assigned_worker_id is distinct from old.assigned_worker_id then
+    perform public.add_notification(new.assigned_worker_id, 'hired', new.id, new.title, null);
+    perform public.add_notification(old.assigned_worker_id, 'removed', new.id, new.title, null);
+  end if;
+
+  if new.status = 'completed' and old.status is distinct from 'completed' then
+    perform public.add_notification(new.homeowner_id, 'completed', new.id, new.title, null);
+    perform public.add_notification(new.assigned_worker_id, 'completed', new.id, new.title, null);
+  end if;
+
+  if (new.title, new.description, new.trade, new.service_area, new.scheduled_date, new.preferred_time)
+     is distinct from
+     (old.title, old.description, old.trade, old.service_area, old.scheduled_date, old.preferred_time) then
+    for bidder in
+      select distinct jb.worker_id from public.job_bids jb
+      where jb.job_id = new.id
+        and jb.worker_id is distinct from new.assigned_worker_id
+        and jb.worker_id is distinct from old.assigned_worker_id
+    loop
+      perform public.add_notification(bidder, 'job_updated', new.id, new.title, null);
+    end loop;
+    if new.assigned_worker_id = old.assigned_worker_id then
+      perform public.add_notification(new.assigned_worker_id, 'job_updated', new.id, new.title, null);
+    end if;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists notify_job_change on public.repair_jobs;
+create trigger notify_job_change after insert or update on public.repair_jobs
+  for each row execute function public.notify_job_change();
+
+create or replace function public.notify_job_deleted()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  pro uuid;
+begin
+  for pro in
+    select worker_id from public.job_bids where job_id = old.id
+    union
+    select old.assigned_worker_id where old.assigned_worker_id is not null
+  loop
+    perform public.add_notification(pro, 'job_cancelled', null, old.title, null);
+  end loop;
+  return old;
+end;
+$$;
+drop trigger if exists notify_job_deleted on public.repair_jobs;
+create trigger notify_job_deleted before delete on public.repair_jobs
+  for each row execute function public.notify_job_deleted();
