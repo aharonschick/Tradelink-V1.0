@@ -450,6 +450,13 @@ export default function DashboardPage() {
     if (error) {
       setStatusBanner(t("Could not update job: {error}", { error: error.message }));
     } else {
+      if ("assigned_worker_id" in assignment) {
+        await supabase.from("job_bids").update({ status: "pending" }).eq("job_id", jobId);
+        setBidsByJob((prev) => ({
+          ...prev,
+          [jobId]: (prev[jobId] || []).map((b) => ({ ...b, status: "pending" })),
+        }));
+      }
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, ...updates } : j)));
       const newPro = nextWorkerId && pros?.find((w) => w.id === nextWorkerId);
       if (newPro) setWorkersById((prev) => ({ ...prev, [newPro.id]: newPro }));
