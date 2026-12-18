@@ -357,6 +357,7 @@ export default function DashboardPage() {
     }
 
     const job = jobs.find((j) => j.id === jobId);
+    let pros = verifiedWorkers;
     const currentWorkerId = job?.assigned_worker_id || null;
     const editsMatching = job?.status !== "completed";
     const modeChanged = editsMatching && editForm.match_mode !== (job?.match_mode || "bidding");
@@ -375,8 +376,20 @@ export default function DashboardPage() {
         data: { session },
       } = await supabase.auth.getSession();
       const priority = session?.user?.user_metadata?.auto_select_priority || "experience";
-      nextWorkerId =
-        pickAutoSelectWorker(verifiedWorkers || [], editForm.trade, priority)?.id || null;
+      if (pros === null) {
+        const { data, error: prosError } = await supabase
+          .from("worker_profiles")
+          .select("*")
+          .eq("is_verified", true);
+        if (prosError) {
+          setSavingEdit(false);
+          setStatusBanner(t("Could not load pros. Please try again."));
+          return;
+        }
+        pros = data || [];
+        setVerifiedWorkers(pros);
+      }
+      nextWorkerId = pickAutoSelectWorker(pros, editForm.trade, priority)?.id || null;
     } else if (modeChanged && editForm.match_mode === "bidding") {
       nextWorkerId = null;
     }
@@ -428,7 +441,7 @@ export default function DashboardPage() {
       setStatusBanner(t("Could not update job: {error}", { error: error.message }));
     } else {
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, ...updates } : j)));
-      const newPro = nextWorkerId && verifiedWorkers?.find((w) => w.id === nextWorkerId);
+      const newPro = nextWorkerId && pros?.find((w) => w.id === nextWorkerId);
       if (newPro) setWorkersById((prev) => ({ ...prev, [newPro.id]: newPro }));
       setEditingJobId(null);
       setStatusBanner(

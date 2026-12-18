@@ -549,4 +549,5 @@ export const es: Record<string, string> = {
   "Pending": "Pendiente",
   "Pending Jobs": "Trabajos pendientes",
   "No quotes yet": "Aún no hay cotizaciones",
+  "Could not load pros. Please try again.": "No se pudieron cargar los profesionales. Inténtalo de nuevo.",
 };
