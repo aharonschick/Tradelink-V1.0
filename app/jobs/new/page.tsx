@@ -14,6 +14,8 @@ import {
   readHomeAddress,
   type HomeAddress,
 } from "@/lib/address";
+import PhotoInput from "@/components/PhotoInput";
+import { uploadJobPhotos } from "@/lib/photos";
 import { useLanguage } from "@/lib/i18n";
 import {
   getWorkerRateForTrade,
@@ -67,6 +69,7 @@ export default function NewJobPage() {
   const [propertyType, setPropertyType] = useState("Apartment / Condo");
   const [materialsProvided, setMaterialsProvided] = useState("Pro supplies parts");
   const [description, setDescription] = useState("");
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [homeAddress, setHomeAddress] = useState<HomeAddress | null>(null);
   const [useHomeAddress, setUseHomeAddress] = useState(true);
   const [otherAddress, setOtherAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
@@ -242,6 +245,7 @@ export default function NewJobPage() {
       .single();
 
     let addressError: string | null = null;
+    let photoError: string | null = null;
     if (!error && createdJob) {
       const { error: addrErr } = await supabase
         .from("job_addresses")
@@ -253,6 +257,17 @@ export default function NewJobPage() {
       if (!homeAddress && saveAsHome) {
         await supabase.auth.updateUser({ data: { home_address: jobAddress } });
       }
+      if (photoFiles.length > 0) {
+        const uploaded = await uploadJobPhotos(createdJob.id, photoFiles);
+        photoError = uploaded.error || null;
+        if (uploaded.paths.length > 0) {
+          const { error: photosErr } = await supabase
+            .from("repair_jobs")
+            .update({ photos: uploaded.paths })
+            .eq("id", createdJob.id);
+          if (photosErr) photoError = photosErr.message;
+        }
+      }
     }
 
     setSubmitting(false);
@@ -263,6 +278,11 @@ export default function NewJobPage() {
       setStatusMessage({
         type: "error",
         text: t("Job published, but the address could not be saved ({error}). You can add it by editing the job on your dashboard.", { error: addressError }),
+      });
+    } else if (photoError) {
+      setStatusMessage({
+        type: "error",
+        text: t("Job published, but some photos could not be uploaded ({error}). You can add them by editing the job on your dashboard.", { error: photoError }),
       });
     } else {
       setStatusMessage({
@@ -697,6 +717,8 @@ export default function NewJobPage() {
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />
         </div>
+
+        <PhotoInput files={photoFiles} onFilesChange={setPhotoFiles} />
 
         {statusMessage && (
           <div

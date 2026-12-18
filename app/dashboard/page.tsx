@@ -15,6 +15,10 @@ import {
   toAddressMap,
   type HomeAddress,
 } from "@/lib/address";
+import JobPhotos from "@/components/JobPhotos";
+import PhotoInput from "@/components/PhotoInput";
+import ChatImage from "@/components/ChatImage";
+import { JOB_PHOTOS_BUCKET, photoProblem, uploadChatPhoto, uploadJobPhotos } from "@/lib/photos";
 import { useLanguage, type Vars } from "@/lib/i18n";
 import {
   getWorkerRateForTrade,
@@ -58,6 +62,7 @@ interface MessageItem {
   job_id: string;
   sender_id: string;
   worker_id?: string | null;
+  image_path?: string | null;
   body: string;
   created_at: string;
 }
@@ -74,6 +79,7 @@ interface JobItem {
   materials_provided?: string;
   match_mode?: string;
   description?: string;
+  photos?: string[] | null;
   status: string;
   assigned_worker_id?: string | null;
   created_at: string;
@@ -183,6 +189,7 @@ export default function DashboardPage() {
     property_type: "Apartment / Condo",
     materials_provided: "Pro supplies parts",
     description: "",
+    photos: [] as string[],
     match_mode: "bidding" as MatchMode,
     worker_id: "",
   });
@@ -195,6 +202,7 @@ export default function DashboardPage() {
   const [messagesByJob, setMessagesByJob] = useState<Record<string, MessageItem[]>>({});
   const [newMessageText, setNewMessageText] = useState<Record<string, string>>({});
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [editPhotoFiles, setEditPhotoFiles] = useState<File[]>([]);
   const [chatProByJob, setChatProByJob] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -332,6 +340,7 @@ export default function DashboardPage() {
   }
 
   function startEditing(job: JobItem) {
+    setEditPhotoFiles([]);
     if (editingJobId === job.id) {
       setEditingJobId(null);
       return;
@@ -348,6 +357,7 @@ export default function DashboardPage() {
       property_type: job.property_type || "Apartment / Condo",
       materials_provided: job.materials_provided || "Pro supplies parts",
       description: job.description || "",
+      photos: job.photos || [],
       match_mode: (job.match_mode as MatchMode) || "bidding",
       worker_id: job.assigned_worker_id || "",
     });
@@ -426,8 +436,17 @@ export default function DashboardPage() {
         ? { assigned_worker_id: nextWorkerId, status: nextWorkerId ? "in_progress" : "open" }
         : {};
 
+    let photos = editForm.photos;
+    let photoError: string | undefined;
+    if (editPhotoFiles.length > 0) {
+      const uploaded = await uploadJobPhotos(jobId, editPhotoFiles);
+      photos = [...photos, ...uploaded.paths];
+      photoError = uploaded.error;
+    }
+
     const updates = {
       ...assignment,
+      photos,
       ...(editsMatching ? { match_mode: editForm.match_mode } : {}),
       title: editForm.title.trim(),
       trade: editForm.trade,
@@ -475,6 +494,13 @@ export default function DashboardPage() {
           [jobId]: (prev[jobId] || []).map((b) => ({ ...b, status: "pending" })),
         }));
       }
+      const removedPhotos = (jobs.find((j) => j.id === jobId)?.photos || []).filter(
+        (p) => !photos.includes(p)
+      );
+      if (removedPhotos.length > 0) {
+        await supabase.storage.from(JOB_PHOTOS_BUCKET).remove(removedPhotos);
+      }
+      setEditPhotoFiles([]);
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, ...updates } : j)));
       const newPro = nextWorkerId && pros?.find((w) => w.id === nextWorkerId);
       if (newPro) setWorkersById((prev) => ({ ...prev, [newPro.id]: newPro }));
@@ -482,7 +508,9 @@ export default function DashboardPage() {
       setStatusBanner(
         addressError
           ? t("Job updated, but the address could not be saved: {error}", { error: addressError })
-          : t("Repair request updated!")
+          : photoError
+            ? t("Job updated, but some photos could not be uploaded: {error}", { error: photoError })
+            : t("Repair request updated!")
       );
     }
   }
@@ -491,6 +519,9 @@ export default function DashboardPage() {
     if (!supabase) return;
     if (!window.confirm(t("Are you sure you want to delete this repair request?"))) return;
 
+    // Storage policies check job ownership, so photos must be removed while the job still exists.
+    const photos = jobs.find((j) => j.id === jobId)?.photos || [];
+    if (photos.length > 0) await supabase.storage.from(JOB_PHOTOS_BUCKET).remove(photos);
     const { error } = await supabase.from("repair_jobs").delete().eq("id", jobId);
     if (error) {
       setStatusBanner(t("Could not delete job: {error}", { error: error.message }));
@@ -555,12 +586,45 @@ export default function DashboardPage() {
 
     const { data } = await supabase
       .from("job_messages")
-      .select("id, job_id, sender_id, worker_id, body, created_at")
+      .select("id, job_id, sender_id, worker_id, body, image_path, created_at")
       .eq("job_id", jobId)
       .order("created_at", { ascending: true });
 
     if (data) {
       setMessagesByJob((prev) => ({ ...prev, [jobId]: data }));
+    }
+  }
+
+  async function handleSendPhoto(jobId: string, workerId: string | undefined | null, file: File) {
+    if (!supabase || !userId || !workerId) return;
+    const problem = photoProblem(file);
+    if (problem) {
+      window.alert(t(problem));
+      return;
+    }
+    setSendingMsg(true);
+    const uploaded = await uploadChatPhoto(jobId, workerId, file);
+    if (!uploaded.path) {
+      setSendingMsg(false);
+      window.alert(t("Could not send photo: {error}", { error: uploaded.error || "" }));
+      return;
+    }
+    const { data, error } = await supabase
+      .from("job_messages")
+      .insert({
+        job_id: jobId,
+        sender_id: userId,
+        worker_id: workerId,
+        body: "",
+        image_path: uploaded.path,
+      })
+      .select()
+      .single();
+    setSendingMsg(false);
+    if (error) {
+      window.alert(t("Could not send photo: {error}", { error: error.message }));
+    } else if (data) {
+      setMessagesByJob((prev) => ({ ...prev, [jobId]: [...(prev[jobId] || []), data] }));
     }
   }
 
@@ -1146,6 +1210,16 @@ export default function DashboardPage() {
                         />
                       </div>
 
+                      <PhotoInput
+                        existing={editForm.photos}
+                        onRemoveExisting={(path) =>
+                          setEditForm({ ...editForm, photos: editForm.photos.filter((p) => p !== path) })
+                        }
+                        files={editPhotoFiles}
+                        onFilesChange={setEditPhotoFiles}
+                        labelClassName="block text-xs font-semibold text-[#0B1F44] mb-1"
+                      />
+
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                         <button
                           type="button"
@@ -1180,6 +1254,8 @@ export default function DashboardPage() {
                           {job.description}
                         </p>
                       )}
+
+                      {job.photos && job.photos.length > 0 && <JobPhotos paths={job.photos} />}
 
                       {/* Submitted 5-Star Review Display */}
                       {existingReview && (
@@ -1479,7 +1555,8 @@ export default function DashboardPage() {
                                       : "bg-white border border-slate-200 text-[#0B1F44]"
                                   }`}
                                 >
-                                  <p>{msg.body}</p>
+                                  {msg.image_path && <ChatImage path={msg.image_path} />}
+                                  {msg.body && <p className={msg.image_path ? "mt-1.5" : ""}>{msg.body}</p>}
                                 </div>
                               </div>
                             );
@@ -1496,6 +1573,28 @@ export default function DashboardPage() {
                         onSubmit={(e) => handleSendMessage(e, job.id, activePro?.id)}
                         className="flex gap-2 pt-1"
                       >
+                        <label
+                          title={t("Send a photo")}
+                          aria-label={t("Send a photo")}
+                          className={`shrink-0 w-9 h-9 rounded-xl border border-slate-300 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500 flex items-center justify-center cursor-pointer transition ${
+                            sendingMsg ? "opacity-50 pointer-events-none" : ""
+                          }`}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.9a2 2 0 001.7-.9l.8-1.2A2 2 0 0110.1 4h3.8a2 2 0 011.7.9l.8 1.2a2 2 0 001.7.9H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                          </svg>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (file) handleSendPhoto(job.id, activePro?.id, file);
+                            }}
+                          />
+                        </label>
                         <input
                           type="text"
                           value={newMessageText[job.id] || ""}

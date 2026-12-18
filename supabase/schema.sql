@@ -212,6 +212,10 @@ begin
 end;
 $$;
 
+-- An older duplicate of the trigger below; refresh_worker_rating() is the one to keep.
+drop trigger if exists trg_update_worker_rating on public.job_reviews;
+drop function if exists public.update_worker_rating_stats();
+
 drop trigger if exists trg_refresh_worker_rating on public.job_reviews;
 create trigger trg_refresh_worker_rating
 after insert or update or delete on public.job_reviews
@@ -701,3 +705,85 @@ $$;
 drop trigger if exists notify_job_deleted on public.repair_jobs;
 create trigger notify_job_deleted before delete on public.repair_jobs
   for each row execute function public.notify_job_deleted();
+
+-- =========================================================
+-- Job photos and chat photos (private bucket "job-photos")
+--   "<job id>/<file>"                  job photos: visible to anyone who can see the job
+--   "<job id>/chat/<pro id>/<file>"    chat photos: only the homeowner and that pro
+-- =========================================================
+alter table public.repair_jobs add column if not exists photos text[] not null default '{}';
+alter table public.job_messages add column if not exists image_path text;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('job-photos', 'job-photos', false, 10485760, array['image/*'])
+on conflict (id) do update
+  set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Anyone who can see the job can view its photos" on storage.objects;
+create policy "Anyone who can see the job can view its photos"
+  on storage.objects for select
+  using (
+    bucket_id = 'job-photos'
+    and array_length(storage.foldername(name), 1) = 1
+    and exists (
+      select 1 from public.repair_jobs rj
+      where rj.id::text = (storage.foldername(name))[1]
+    )
+  );
+
+drop policy if exists "Homeowners manage their job photos" on storage.objects;
+create policy "Homeowners manage their job photos"
+  on storage.objects for all
+  using (
+    bucket_id = 'job-photos'
+    and array_length(storage.foldername(name), 1) = 1
+    and exists (
+      select 1 from public.repair_jobs rj
+      where rj.id::text = (storage.foldername(name))[1] and rj.homeowner_id = auth.uid()
+    )
+  )
+  with check (
+    bucket_id = 'job-photos'
+    and array_length(storage.foldername(name), 1) = 1
+    and exists (
+      select 1 from public.repair_jobs rj
+      where rj.id::text = (storage.foldername(name))[1] and rj.homeowner_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Homeowner and that pro can view chat photos" on storage.objects;
+create policy "Homeowner and that pro can view chat photos"
+  on storage.objects for select
+  using (
+    bucket_id = 'job-photos'
+    and (storage.foldername(name))[2] = 'chat'
+    and (
+      public.is_admin()
+      or (storage.foldername(name))[3] = auth.uid()::text
+      or exists (
+        select 1 from public.repair_jobs rj
+        where rj.id::text = (storage.foldername(name))[1] and rj.homeowner_id = auth.uid()
+      )
+    )
+  );
+
+drop policy if exists "Homeowner and that pro can send chat photos" on storage.objects;
+create policy "Homeowner and that pro can send chat photos"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'job-photos'
+    and (storage.foldername(name))[2] = 'chat'
+    and array_length(storage.foldername(name), 1) = 3
+    and exists (
+      select 1 from public.repair_jobs rj
+      where rj.id::text = (storage.foldername(name))[1]
+        and (rj.homeowner_id = auth.uid() or (storage.foldername(name))[3] = auth.uid()::text)
+        and (
+          rj.assigned_worker_id::text = (storage.foldername(name))[3]
+          or exists (
+            select 1 from public.job_bids jb
+            where jb.job_id = rj.id and jb.worker_id::text = (storage.foldername(name))[3]
+          )
+        )
+    )
+  );

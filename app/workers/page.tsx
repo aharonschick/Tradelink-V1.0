@@ -8,6 +8,9 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import JobCalendar from "@/components/JobCalendar";
 import { formatScheduledDate } from "@/lib/jobSchedule";
 import { formatAddress, toAddressMap, type HomeAddress } from "@/lib/address";
+import JobPhotos from "@/components/JobPhotos";
+import ChatImage from "@/components/ChatImage";
+import { photoProblem, uploadChatPhoto } from "@/lib/photos";
 import { useLanguage, type Vars } from "@/lib/i18n";
 
 type TradeRate = {
@@ -46,6 +49,7 @@ type JobRow = {
   property_type?: string;
   materials_provided?: string;
   description: string;
+  photos?: string[] | null;
   match_mode: string;
   status: string;
   assigned_worker_id?: string | null;
@@ -57,6 +61,7 @@ type MessageItem = {
   job_id: string;
   sender_id: string;
   worker_id?: string | null;
+  image_path?: string | null;
   body: string;
   created_at: string;
 };
@@ -443,13 +448,46 @@ export default function WorkersPortalPage() {
 
     const { data } = await supabase
       .from("job_messages")
-      .select("id, job_id, sender_id, worker_id, body, created_at")
+      .select("id, job_id, sender_id, worker_id, body, image_path, created_at")
       .eq("job_id", jobId)
       .eq("worker_id", userId)
       .order("created_at", { ascending: true });
 
     if (data) {
       setMessagesByJob((prev) => ({ ...prev, [jobId]: data }));
+    }
+  }
+
+  async function handleSendPhoto(jobId: string, workerId: string | undefined | null, file: File) {
+    if (!supabase || !userId || !workerId) return;
+    const problem = photoProblem(file);
+    if (problem) {
+      window.alert(t(problem));
+      return;
+    }
+    setSendingMsg(true);
+    const uploaded = await uploadChatPhoto(jobId, workerId, file);
+    if (!uploaded.path) {
+      setSendingMsg(false);
+      window.alert(t("Could not send photo: {error}", { error: uploaded.error || "" }));
+      return;
+    }
+    const { data, error } = await supabase
+      .from("job_messages")
+      .insert({
+        job_id: jobId,
+        sender_id: userId,
+        worker_id: workerId,
+        body: "",
+        image_path: uploaded.path,
+      })
+      .select()
+      .single();
+    setSendingMsg(false);
+    if (error) {
+      window.alert(t("Could not send photo: {error}", { error: error.message }));
+    } else if (data) {
+      setMessagesByJob((prev) => ({ ...prev, [jobId]: [...(prev[jobId] || []), data] }));
     }
   }
 
@@ -891,6 +929,11 @@ export default function WorkersPortalPage() {
                     <p className="text-sm text-slate-600 mt-1.5 whitespace-pre-line">
                       {job.description}
                     </p>
+                    {job.photos && job.photos.length > 0 && (
+                      <div className="mt-3">
+                        <JobPhotos paths={job.photos} size="sm" />
+                      </div>
+                    )}
                   </div>
 
                   {jobAddresses[job.id] && (
@@ -1044,7 +1087,8 @@ export default function WorkersPortalPage() {
                                       : "bg-white border border-slate-200 text-[#0B1F44]"
                                   }`}
                                 >
-                                  <p>{msg.body}</p>
+                                  {msg.image_path && <ChatImage path={msg.image_path} />}
+                                  {msg.body && <p className={msg.image_path ? "mt-1.5" : ""}>{msg.body}</p>}
                                 </div>
                               </div>
                             );
@@ -1056,6 +1100,28 @@ export default function WorkersPortalPage() {
                         onSubmit={(e) => handleSendMessage(e, job.id)}
                         className="flex gap-2 pt-1"
                       >
+                        <label
+                          title={t("Send a photo")}
+                          aria-label={t("Send a photo")}
+                          className={`shrink-0 w-9 h-9 rounded-xl border border-slate-300 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500 flex items-center justify-center cursor-pointer transition ${
+                            sendingMsg ? "opacity-50 pointer-events-none" : ""
+                          }`}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.9a2 2 0 001.7-.9l.8-1.2A2 2 0 0110.1 4h3.8a2 2 0 011.7.9l.8 1.2a2 2 0 001.7.9H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                          </svg>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (file) handleSendPhoto(job.id, userId, file);
+                            }}
+                          />
+                        </label>
                         <input
                           type="text"
                           value={newMessageText[job.id] || ""}
