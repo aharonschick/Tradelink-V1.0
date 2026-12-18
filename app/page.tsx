@@ -307,6 +307,7 @@ export default function HomePage() {
         job.title.toLowerCase().includes(q) ||
         job.description.toLowerCase().includes(q) ||
         job.trade.toLowerCase().includes(q) ||
+        t(job.trade).toLowerCase().includes(q) ||
         job.service_area.toLowerCase().includes(q);
 
       return (
@@ -631,7 +632,10 @@ export default function HomePage() {
       !searchQuery.trim() ||
       job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       job.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.trade.toLowerCase().includes(searchQuery.toLowerCase());
+      job.trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      t(job.title).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      t(job.description).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      t(job.trade).toLowerCase().includes(searchQuery.toLowerCase());
     return matchesTrade && matchesQuery;
   });
 
@@ -654,7 +658,10 @@ export default function HomePage() {
     const matchesQuery =
       !q ||
       fullName.toLowerCase().includes(q) ||
-      allWorkerTrades.some((tradeName) => tradeName.toLowerCase().includes(q)) ||
+      allWorkerTrades.some(
+        (tradeName) =>
+          tradeName.toLowerCase().includes(q) || t(tradeName).toLowerCase().includes(q)
+      ) ||
       serviceArea.toLowerCase().includes(q) ||
       langs.toLowerCase().includes(q) ||
       bio.toLowerCase().includes(q);
@@ -902,7 +909,7 @@ export default function HomePage() {
                       </p>
 
                       {worker.bio && (
-                        <p className="text-xs text-slate-600 leading-relaxed">{t(worker.bio)}</p>
+                        <p className="text-xs text-slate-600 leading-relaxed">{worker.bio}</p>
                       )}
 
                       <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
