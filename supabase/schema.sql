@@ -75,6 +75,16 @@ create table if not exists public.job_messages (
   created_at timestamptz not null default now()
 );
 
+-- Each pro has a private chat with the homeowner: worker_id identifies the pro's thread.
+alter table public.job_messages
+  add column if not exists worker_id uuid references public.worker_profiles(id) on delete cascade;
+update public.job_messages m set worker_id = m.sender_id
+  where m.worker_id is null and exists (select 1 from public.worker_profiles wp where wp.id = m.sender_id);
+update public.job_messages m set worker_id = rj.assigned_worker_id
+  from public.repair_jobs rj
+  where m.worker_id is null and rj.id = m.job_id and rj.assigned_worker_id is not null;
+create index if not exists job_messages_job_worker_idx on public.job_messages (job_id, worker_id, created_at);
+
 create table if not exists public.job_reviews (
   id uuid primary key default gen_random_uuid(),
   job_id uuid not null unique references public.repair_jobs(id) on delete cascade,
@@ -94,8 +104,8 @@ create table if not exists public.job_addresses (
   created_at timestamptz not null default now()
 );
 
--- Homeowner phone, copied from their profile when the job is posted; same visibility as the address.
-alter table public.job_addresses add column if not exists phone text;
+-- Homeowner phone numbers live only in their profile and are never shown to pros.
+alter table public.job_addresses drop column if exists phone;
 
 alter table public.admin_users enable row level security;
 alter table public.worker_profiles enable row level security;
@@ -321,16 +331,42 @@ create policy "Homeowners can accept or decline bids"
 
 -- job_messages
 drop policy if exists "Assigned participants can read messages" on public.job_messages;
+drop policy if exists "Participants can read job_messages" on public.job_messages;
+drop policy if exists "Participants can send job_messages" on public.job_messages;
 drop policy if exists "Job participants can read messages" on public.job_messages;
-create policy "Job participants can read messages"
+drop policy if exists "Homeowner and that pro can read their chat" on public.job_messages;
+create policy "Homeowner and that pro can read their chat"
   on public.job_messages for select
-  using (public.is_job_participant(job_id) or public.is_admin());
+  using (
+    public.is_admin() or
+    auth.uid() = worker_id or
+    exists (
+      select 1 from public.repair_jobs rj
+      where rj.id = job_id and rj.homeowner_id = auth.uid()
+    )
+  );
 
 drop policy if exists "Assigned participants can send messages" on public.job_messages;
 drop policy if exists "Job participants can send messages" on public.job_messages;
-create policy "Job participants can send messages"
+drop policy if exists "Homeowner and that pro can send in their chat" on public.job_messages;
+create policy "Homeowner and that pro can send in their chat"
   on public.job_messages for insert
-  with check (auth.uid() = sender_id and public.is_job_participant(job_id));
+  with check (
+    auth.uid() = sender_id and
+    worker_id is not null and
+    exists (
+      select 1 from public.repair_jobs rj
+      where rj.id = job_id
+        and (rj.homeowner_id = auth.uid() or job_messages.worker_id = auth.uid())
+        and (
+          rj.assigned_worker_id = job_messages.worker_id or
+          exists (
+            select 1 from public.job_bids jb
+            where jb.job_id = rj.id and jb.worker_id = job_messages.worker_id
+          )
+        )
+    )
+  );
 
 -- job_reviews
 drop policy if exists "Anyone can read reviews" on public.job_reviews;

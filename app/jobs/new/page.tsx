@@ -248,7 +248,6 @@ export default function NewJobPage() {
         .insert({
           job_id: createdJob.id,
           ...jobAddress,
-          phone: session.user.user_metadata?.phone || null,
         });
       addressError = addrErr?.message || null;
       if (!homeAddress && saveAsHome) {

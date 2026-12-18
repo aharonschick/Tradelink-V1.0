@@ -56,6 +56,7 @@ type MessageItem = {
   id: string;
   job_id: string;
   sender_id: string;
+  worker_id?: string | null;
   body: string;
   created_at: string;
 };
@@ -122,7 +123,6 @@ export default function WorkersPortalPage() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [jobAddresses, setJobAddresses] = useState<Record<string, HomeAddress>>({});
-  const [jobPhones, setJobPhones] = useState<Record<string, string>>({});
   const [myBidJobIds, setMyBidJobIds] = useState<Set<string>>(new Set());
 
   // Edit / Onboarding profile state
@@ -224,15 +224,10 @@ export default function WorkersPortalPage() {
         if (assignedIds.length > 0) {
           const { data: addressRows } = await supabase
             .from("job_addresses")
-            .select("job_id, street, city, zip, phone")
+            .select("job_id, street, city, zip")
             .in("job_id", assignedIds);
           if (isMounted && addressRows) {
             setJobAddresses(toAddressMap(addressRows));
-            setJobPhones(
-              Object.fromEntries(
-                addressRows.filter((r) => r.phone).map((r) => [r.job_id, r.phone as string])
-              )
-            );
           }
         }
 
@@ -433,8 +428,9 @@ export default function WorkersPortalPage() {
 
     const { data } = await supabase
       .from("job_messages")
-      .select("id, job_id, sender_id, body, created_at")
+      .select("id, job_id, sender_id, worker_id, body, created_at")
       .eq("job_id", jobId)
+      .eq("worker_id", userId)
       .order("created_at", { ascending: true });
 
     if (data) {
@@ -453,6 +449,7 @@ export default function WorkersPortalPage() {
       .insert({
         job_id: jobId,
         sender_id: userId,
+        worker_id: userId,
         body: text,
       })
       .select()
@@ -885,15 +882,6 @@ export default function WorkersPortalPage() {
                     <p className="text-xs text-slate-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
                       <span className="font-semibold text-emerald-800">{t("Job address:")}</span>{" "}
                       {formatAddress(jobAddresses[job.id])}
-                      {jobPhones[job.id] && (
-                        <>
-                          <br />
-                          <span className="font-semibold text-emerald-800">{t("Homeowner phone:")}</span>{" "}
-                          <a href={`tel:${jobPhones[job.id]}`} className="underline">
-                            {jobPhones[job.id]}
-                          </a>
-                        </>
-                      )}
                     </p>
                   )}
 

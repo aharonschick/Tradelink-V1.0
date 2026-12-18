@@ -18,7 +18,7 @@ const STEPS = [
   },
   {
     title: "Chat and schedule",
-    text: "Message your pro before and during the job. Your exact address and phone stay private until you hire.",
+    text: "Each pro gets their own private chat with you. Your address is only shared with the pro you hire, and your phone number is never shown.",
   },
   {
     title: "Track it and leave a review",

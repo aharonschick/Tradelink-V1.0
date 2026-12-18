@@ -183,7 +183,6 @@ export default function LoginPage() {
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder={t("e.g., David Cohen")}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
                 />
               </div>
@@ -197,11 +196,10 @@ export default function LoginPage() {
                     autoComplete="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder={t("e.g., 050-123-4567")}
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
                   />
                   <p className="text-[11px] text-slate-500 mt-1">
-                    {t("Only shared with the pro you hire.")}
+                    {t("Kept private. Never shown to pros.")}
                   </p>
                 </div>
               )}
@@ -229,7 +227,6 @@ export default function LoginPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder={t("you@example.com")}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
           </div>
@@ -242,9 +239,11 @@ export default function LoginPage() {
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={t("Minimum 6 characters")}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
+            {mode === "signup" && (
+              <p className="text-[11px] text-slate-500 mt-1">{t("Minimum 6 characters")}</p>
+            )}
           </div>
 
           {message && (
