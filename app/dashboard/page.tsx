@@ -316,11 +316,11 @@ export default function DashboardPage() {
         document.getElementById(`job-${jobId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 50);
     }
-    if (jobs.length > 0) openJobFromHash();
+    if (!jobsLoading && jobs.length > 0) openJobFromHash();
     window.addEventListener("hashchange", openJobFromHash);
     return () => window.removeEventListener("hashchange", openJobFromHash);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jobs.length]);
+  }, [jobs.length, jobsLoading]);
 
   function toggleExpanded(jobId: string, open?: boolean) {
     setExpandedJobIds((prev) => {
