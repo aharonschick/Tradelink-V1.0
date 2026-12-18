@@ -753,6 +753,8 @@ export default function DashboardPage() {
               const thread = activePro
                 ? jobMessages.filter((m) => m.worker_id === activePro.id)
                 : [];
+              const canMessageActivePro =
+                !!activePro && (!job.assigned_worker_id || activePro.id === job.assigned_worker_id);
               const urg = getUrgencyVisuals(job.urgency);
 
               return (
@@ -1466,6 +1468,11 @@ export default function DashboardPage() {
                         </div>
                       )}
 
+                      {!canMessageActivePro ? (
+                        <p className="text-xs text-slate-500 pt-1">
+                          {t("You hired another pro for this job, so this chat is closed.")}
+                        </p>
+                      ) : (
                       <form
                         onSubmit={(e) => handleSendMessage(e, job.id, activePro?.id)}
                         className="flex gap-2 pt-1"
@@ -1490,6 +1497,7 @@ export default function DashboardPage() {
                           {t("Send")}
                         </button>
                       </form>
+                      )}
                         </>
                       )}
                     </div>

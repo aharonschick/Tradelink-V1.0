@@ -558,4 +558,5 @@ export const es: Record<string, string> = {
   "No pros to message yet. Each pro who sends a quote gets their own private chat here.": "Todavía no hay profesionales para escribir. Cada profesional que envíe una cotización tendrá aquí su propio chat privado.",
   "Chatting with {name}. Only you and {name} can see this chat.": "Chateando con {name}. Solo tú y {name} pueden ver este chat.",
   "Write a message to {name}...": "Escribe un mensaje a {name}...",
+  "You hired another pro for this job, so this chat is closed.": "Contrataste a otro profesional para este trabajo, así que este chat está cerrado.",
 };
