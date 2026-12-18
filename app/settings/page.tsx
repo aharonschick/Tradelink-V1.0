@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useLanguage } from "@/lib/i18n";
+import AppSettings from "@/components/AppSettings";
 
 export default function SettingsPage() {
   const { t, lang, setLang } = useLanguage();
@@ -132,6 +133,8 @@ export default function SettingsPage() {
           ))}
         </div>
       </section>
+
+      <AppSettings />
 
       {/* Matching & Notification Preferences */}
       <form

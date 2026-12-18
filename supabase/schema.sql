@@ -787,3 +787,128 @@ create policy "Homeowner and that pro can send chat photos"
         )
     )
   );
+
+-- =========================================================
+-- Phone alerts (web push)
+-- Each row is one device that turned on alerts. Clients only use the functions below.
+-- Sending: a trigger on notifications posts to the site's /api/push route via pg_net.
+-- The route URL and shared secret live in Supabase Vault (not in this file):
+--   select vault.create_secret('https://<site>/api/push', 'push_webhook_url');
+--   select vault.create_secret('<same value as PUSH_WEBHOOK_SECRET in Vercel>', 'push_webhook_secret');
+-- =========================================================
+create extension if not exists pg_net;
+
+create table if not exists public.push_subscriptions (
+  endpoint text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  lang text not null default 'en',
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+alter table public.push_subscriptions enable row level security;
+
+create or replace function public.save_push_subscription(p_endpoint text, p_p256dh text, p_auth text, p_lang text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in';
+  end if;
+  -- A device belongs to whoever signed in on it last.
+  insert into public.push_subscriptions (endpoint, user_id, p256dh, auth, lang)
+  values (p_endpoint, auth.uid(), p_p256dh, p_auth, case when p_lang = 'es' then 'es' else 'en' end)
+  on conflict (endpoint) do update
+    set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
+        lang = excluded.lang, created_at = now();
+end;
+$$;
+
+create or replace function public.delete_push_subscription(p_endpoint text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  delete from public.push_subscriptions where endpoint = p_endpoint and user_id = auth.uid();
+$$;
+
+-- Called by /api/push to drop devices the push service reports as gone.
+create or replace function public.prune_push_subscriptions(p_secret text, p_endpoints text[])
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_secret is distinct from (
+    select decrypted_secret from vault.decrypted_secrets where name = 'push_webhook_secret'
+  ) then
+    raise exception 'Not allowed';
+  end if;
+  delete from public.push_subscriptions where endpoint = any(p_endpoints);
+end;
+$$;
+
+revoke execute on function public.save_push_subscription(text, text, text, text) from public, anon;
+revoke execute on function public.delete_push_subscription(text) from public, anon;
+grant execute on function public.save_push_subscription(text, text, text, text) to authenticated;
+grant execute on function public.delete_push_subscription(text) to authenticated;
+grant execute on function public.prune_push_subscriptions(text, text[]) to anon, authenticated;
+
+create or replace function public.send_push_notification()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  hook_url text;
+  hook_secret text;
+  subs jsonb;
+begin
+  select decrypted_secret into hook_url from vault.decrypted_secrets where name = 'push_webhook_url';
+  select decrypted_secret into hook_secret from vault.decrypted_secrets where name = 'push_webhook_secret';
+  if hook_url is null or hook_secret is null then
+    return new;
+  end if;
+
+  select jsonb_agg(jsonb_build_object('endpoint', endpoint, 'p256dh', p256dh, 'auth', auth, 'lang', lang))
+    into subs
+    from public.push_subscriptions
+    where user_id = new.user_id;
+  if subs is null then
+    return new;
+  end if;
+
+  perform net.http_post(
+    url := hook_url,
+    body := jsonb_build_object(
+      'notification', jsonb_build_object(
+        'id', new.id, 'type', new.type, 'job_id', new.job_id,
+        'job_title', new.job_title, 'actor_name', new.actor_name
+      ),
+      'subscriptions', subs,
+      'is_pro', exists (select 1 from public.worker_profiles where id = new.user_id)
+    ),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', hook_secret)
+  );
+  return new;
+exception when others then
+  -- Alerts are best-effort; never block the in-app notification.
+  return new;
+end;
+$$;
+
+revoke execute on function public.send_push_notification() from public, anon, authenticated;
+
+-- Fires for new notifications and for repeat chat messages that bump an unread one.
+drop trigger if exists trg_send_push_notification on public.notifications;
+create trigger trg_send_push_notification
+after insert or update of created_at on public.notifications
+for each row when (new.read_at is null)
+execute function public.send_push_notification();
