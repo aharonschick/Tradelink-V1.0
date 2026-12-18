@@ -561,7 +561,9 @@ security definer
 set search_path = public
 as $$
 begin
-  if p_user is null or p_user = auth.uid() then
+  -- Skip the person who caused the event, and accounts that are being deleted.
+  if p_user is null or p_user = auth.uid()
+     or not exists (select 1 from auth.users where id = p_user) then
     return;
   end if;
   -- Several unread messages in the same chat collapse into one notification.
