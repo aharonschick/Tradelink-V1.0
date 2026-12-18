@@ -60,13 +60,13 @@ export default function PhotoInput({
           </div>
         ))}
         {total < MAX_JOB_PHOTOS && (
-          <label className="w-24 h-24 shrink-0 rounded-xl border-2 border-dashed border-slate-300 bg-white hover:border-blue-500 text-slate-500 hover:text-blue-700 flex flex-col items-center justify-center gap-1 cursor-pointer transition">
+          <label className="w-24 h-24 shrink-0 rounded-xl border-2 border-dashed border-slate-300 bg-white hover:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500 text-slate-500 hover:text-blue-700 flex flex-col items-center justify-center gap-1 cursor-pointer transition">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.9a2 2 0 001.7-.9l.8-1.2A2 2 0 0110.1 4h3.8a2 2 0 011.7.9l.8 1.2a2 2 0 001.7.9H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
             <span className="text-[11px] font-semibold">{t("Add photos")}</span>
-            <input type="file" accept="image/*" multiple className="hidden" onChange={handlePick} />
+            <input type="file" accept="image/*" multiple className="sr-only" onChange={handlePick} />
           </label>
         )}
       </div>

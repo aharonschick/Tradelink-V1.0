@@ -1576,7 +1576,7 @@ export default function DashboardPage() {
                         <label
                           title={t("Send a photo")}
                           aria-label={t("Send a photo")}
-                          className={`shrink-0 w-9 h-9 rounded-xl border border-slate-300 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-500 flex items-center justify-center cursor-pointer transition ${
+                          className={`shrink-0 w-9 h-9 rounded-xl border border-slate-300 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500 flex items-center justify-center cursor-pointer transition ${
                             sendingMsg ? "opacity-50 pointer-events-none" : ""
                           }`}
                         >
@@ -1587,7 +1587,7 @@ export default function DashboardPage() {
                           <input
                             type="file"
                             accept="image/*"
-                            className="hidden"
+                            className="sr-only"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
                               e.target.value = "";
