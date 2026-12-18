@@ -57,6 +57,7 @@ interface MessageItem {
   id: string;
   job_id: string;
   sender_id: string;
+  worker_id?: string | null;
   body: string;
   created_at: string;
 }
@@ -194,6 +195,7 @@ export default function DashboardPage() {
   const [messagesByJob, setMessagesByJob] = useState<Record<string, MessageItem[]>>({});
   const [newMessageText, setNewMessageText] = useState<Record<string, string>>({});
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [chatProByJob, setChatProByJob] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let isMounted = true;
@@ -537,7 +539,7 @@ export default function DashboardPage() {
 
     const { data } = await supabase
       .from("job_messages")
-      .select("id, job_id, sender_id, body, created_at")
+      .select("id, job_id, sender_id, worker_id, body, created_at")
       .eq("job_id", jobId)
       .order("created_at", { ascending: true });
 
@@ -546,10 +548,10 @@ export default function DashboardPage() {
     }
   }
 
-  async function handleSendMessage(e: React.FormEvent, jobId: string) {
+  async function handleSendMessage(e: React.FormEvent, jobId: string, workerId?: string) {
     e.preventDefault();
     const text = (newMessageText[jobId] || "").trim();
-    if (!supabase || !userId || !text) return;
+    if (!supabase || !userId || !text || !workerId) return;
 
     setSendingMsg(true);
     const { data, error } = await supabase
@@ -557,6 +559,7 @@ export default function DashboardPage() {
       .insert({
         job_id: jobId,
         sender_id: userId,
+        worker_id: workerId,
         body: text,
       })
       .select()
@@ -737,7 +740,24 @@ export default function DashboardPage() {
               const isEditing = editingJobId === job.id;
               const isExpanded = expandedJobIds.has(job.id);
               const isReviewing = reviewingJobId === job.id;
-              const thread = messagesByJob[job.id] || [];
+              const chatPros: { id: string; name: string }[] = [];
+              if (assignedPro) chatPros.push({ id: assignedPro.id, name: assignedPro.full_name });
+              jobBids.forEach((b) => {
+                if (!chatPros.some((p) => p.id === b.worker_id)) {
+                  chatPros.push({ id: b.worker_id, name: b.worker?.full_name || t("Local Tradesperson") });
+                }
+              });
+              const jobMessages = messagesByJob[job.id] || [];
+              const activePro =
+                chatPros.find((p) => p.id === chatProByJob[job.id]) || chatPros[0];
+              const thread = activePro
+                ? jobMessages.filter((m) => m.worker_id === activePro.id)
+                : [];
+              const canMessageActivePro =
+                !!activePro &&
+                (!job.assigned_worker_id ||
+                  job.status === "open" ||
+                  activePro.id === job.assigned_worker_id);
               const urg = getUrgencyVisuals(job.urgency);
 
               return (
@@ -1354,7 +1374,7 @@ export default function DashboardPage() {
                         onClick={() => toggleMessages(job.id)}
                         className="text-xs font-semibold text-blue-700 hover:text-[#0B1F44] bg-white border border-slate-300 px-3.5 py-1.5 rounded-xl transition"
                       >
-                        {isChatOpen ? t("Hide Messages") : t("Message Pro")}
+                        {isChatOpen ? t("Hide Messages") : t("Messages")}
                       </button>
                     </div>
                   </div>
@@ -1362,8 +1382,66 @@ export default function DashboardPage() {
                   {isChatOpen && (
                     <div className="bg-slate-50 border border-slate-300 rounded-2xl p-4 space-y-3">
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        {t("Job Messages")}
+                        {t("Private chats with pros")}
                       </p>
+
+                      {chatPros.length === 0 ? (
+                        <p className="text-xs text-slate-500 py-2">
+                          {t("No pros to message yet. Each pro who sends a quote gets their own private chat here.")}
+                        </p>
+                      ) : (
+                        <>
+                      <div className="flex flex-wrap gap-2" role="tablist">
+                        {chatPros.map((pro) => {
+                          const isActive = activePro?.id === pro.id;
+                          const count = jobMessages.filter((m) => m.worker_id === pro.id).length;
+                          return (
+                            <button
+                              key={pro.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={isActive}
+                              onClick={() => setChatProByJob((prev) => ({ ...prev, [job.id]: pro.id }))}
+                              className={`inline-flex items-center gap-2 rounded-full border pl-1 pr-3 py-1 text-xs font-semibold transition ${
+                                isActive
+                                  ? "bg-[#0B1F44] border-[#0B1F44] text-white"
+                                  : "bg-white border-slate-300 text-[#0B1F44] hover:border-blue-400"
+                              }`}
+                            >
+                              <span
+                                className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                                  isActive ? "bg-white text-[#0B1F44]" : "bg-[#0B1F44] text-white"
+                                }`}
+                              >
+                                {pro.name.charAt(0).toUpperCase()}
+                              </span>
+                              {pro.name}
+                              {pro.id === job.assigned_worker_id && (
+                                <span className={isActive ? "text-emerald-300" : "text-emerald-700"}>
+                                  · {t("Hired")}
+                                </span>
+                              )}
+                              {count > 0 && (
+                                <span
+                                  className={`rounded-full px-1.5 text-[10px] ${
+                                    isActive ? "bg-white/20" : "bg-slate-100 text-slate-600"
+                                  }`}
+                                >
+                                  {count}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {activePro && (
+                        <p className="text-xs text-slate-600">
+                          {t("Chatting with {name}. Only you and {name} can see this chat.", {
+                            name: activePro.name,
+                          })}
+                        </p>
+                      )}
 
                       {thread.length === 0 ? (
                         <p className="text-xs text-slate-500 py-2">
@@ -1393,8 +1471,13 @@ export default function DashboardPage() {
                         </div>
                       )}
 
+                      {!canMessageActivePro ? (
+                        <p className="text-xs text-slate-500 pt-1">
+                          {t("You hired another pro for this job, so this chat is closed.")}
+                        </p>
+                      ) : (
                       <form
-                        onSubmit={(e) => handleSendMessage(e, job.id)}
+                        onSubmit={(e) => handleSendMessage(e, job.id, activePro?.id)}
                         className="flex gap-2 pt-1"
                       >
                         <input
@@ -1406,7 +1489,7 @@ export default function DashboardPage() {
                               [job.id]: e.target.value,
                             }))
                           }
-                          placeholder={t("Write a message to your pro...")}
+                          placeholder={t("Write a message to {name}...", { name: activePro?.name || "" })}
                           className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0B1F44]"
                         />
                         <button
@@ -1417,6 +1500,9 @@ export default function DashboardPage() {
                           {t("Send")}
                         </button>
                       </form>
+                      )}
+                        </>
+                      )}
                     </div>
                   )}
                     </>

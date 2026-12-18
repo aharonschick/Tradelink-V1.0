@@ -197,7 +197,7 @@ export default function ProfilePage() {
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
             <p className="text-xs text-slate-500 mt-1">
-              {t("Private. Only shared with the pro you hire.")}
+              {t("Private. Never shown to pros.")}
             </p>
           </div>
         )}

@@ -551,4 +551,12 @@ export const es: Record<string, string> = {
   "No quotes yet": "Aún no hay cotizaciones",
   "Could not load pros. Please try again.": "No se pudieron cargar los profesionales. Inténtalo de nuevo.",
   "Pick a pro who offers {trade}.": "Elige un profesional que ofrezca {trade}.",
+  "Kept private. Never shown to pros.": "Se mantiene privado. Nunca se muestra a los profesionales.",
+  "Private. Never shown to pros.": "Privado. Nunca se muestra a los profesionales.",
+  "Each pro gets their own private chat with you. Your address is only shared with the pro you hire, and your phone number is never shown.": "Cada profesional tiene su propio chat privado contigo. Tu dirección solo se comparte con el profesional que contrates y tu teléfono nunca se muestra.",
+  "Private chats with pros": "Chats privados con profesionales",
+  "No pros to message yet. Each pro who sends a quote gets their own private chat here.": "Todavía no hay profesionales para escribir. Cada profesional que envíe una cotización tendrá aquí su propio chat privado.",
+  "Chatting with {name}. Only you and {name} can see this chat.": "Chateando con {name}. Solo tú y {name} pueden ver este chat.",
+  "Write a message to {name}...": "Escribe un mensaje a {name}...",
+  "You hired another pro for this job, so this chat is closed.": "Contrataste a otro profesional para este trabajo, así que este chat está cerrado.",
 };
