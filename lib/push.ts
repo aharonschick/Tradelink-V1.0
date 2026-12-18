@@ -34,6 +34,18 @@ export async function currentPushSubscription() {
   return (await reg?.pushManager.getSubscription()) || null;
 }
 
+/** True only if this device's subscription is saved for the signed-in account. */
+export async function pushEnabledForUser() {
+  const sub = await currentPushSubscription();
+  if (!sub || !supabase) return false;
+  const { data } = await supabase
+    .from("push_subscriptions")
+    .select("endpoint")
+    .eq("endpoint", sub.endpoint)
+    .maybeSingle();
+  return Boolean(data);
+}
+
 async function saveSubscription(sub: PushSubscription, lang: string) {
   if (!supabase) return "Supabase is not configured.";
   const json = sub.toJSON();

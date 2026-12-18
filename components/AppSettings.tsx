@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import { INSTALL_PROMPT_EVENT } from "@/components/AppRuntime";
 import { useLanguage } from "@/lib/i18n";
 import {
-  currentPushSubscription,
   disablePush,
   enablePush,
   isInstalledApp,
   isIos,
+  pushEnabledForUser,
   pushSupported,
   updatePushLanguage,
 } from "@/lib/push";
@@ -28,8 +28,8 @@ export default function AppSettings() {
     const sync = () => setCanPrompt(Boolean(window.tradelinkInstallPrompt));
     sync();
     window.addEventListener(INSTALL_PROMPT_EVENT, sync);
-    currentPushSubscription()
-      .then((s) => setSubscribed(Boolean(s)))
+    pushEnabledForUser()
+      .then(setSubscribed)
       .catch(() => {});
     return () => window.removeEventListener(INSTALL_PROMPT_EVENT, sync);
   }, []);

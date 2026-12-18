@@ -6,6 +6,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import AddressFields from "@/components/AddressFields";
 import { EMPTY_ADDRESS, cleanAddress, isValidPhone, readHomeAddress, type HomeAddress } from "@/lib/address";
 import { useLanguage } from "@/lib/i18n";
+import { disablePush } from "@/lib/push";
 
 export default function ProfilePage() {
   const { t } = useLanguage();
@@ -98,6 +99,7 @@ export default function ProfilePage() {
     setDeletingAccount(true);
     setBanner(null);
 
+    await disablePush().catch(() => {});
     const { error } = await supabase.rpc("delete_own_account");
 
     if (error) {
