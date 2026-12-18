@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import AddressFields from "@/components/AddressFields";
-import { EMPTY_ADDRESS, cleanAddress, readHomeAddress, type HomeAddress } from "@/lib/address";
+import { EMPTY_ADDRESS, cleanAddress, isValidPhone, readHomeAddress, type HomeAddress } from "@/lib/address";
 import { useLanguage } from "@/lib/i18n";
 
 export default function ProfilePage() {
@@ -15,6 +15,7 @@ export default function ProfilePage() {
   const [fullName, setFullName] = useState("");
   const [serviceArea, setServiceArea] = useState("");
   const [homeAddress, setHomeAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
+  const [phone, setPhone] = useState("");
   const [roleLabel, setRoleLabel] = useState("Homeowner");
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{ type: "error" | "success"; text: string } | null>(null);
@@ -45,6 +46,7 @@ export default function ProfilePage() {
       setFullName(user.user_metadata?.full_name || "");
       setServiceArea(user.user_metadata?.service_area || "");
       setHomeAddress(readHomeAddress(user.user_metadata) || EMPTY_ADDRESS);
+      setPhone(user.user_metadata?.phone || "");
 
       const { data: wp } = await supabase
         .from("worker_profiles")
@@ -65,14 +67,20 @@ export default function ProfilePage() {
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase) return;
-    setSaving(true);
     setBanner(null);
+    if (roleLabel === "Homeowner" && phone.trim() && !isValidPhone(phone)) {
+      setBanner({ type: "error", text: t("Please enter a valid phone number.") });
+      return;
+    }
+    setSaving(true);
 
     const { error } = await supabase.auth.updateUser({
       data: {
         full_name: fullName.trim(),
         service_area: serviceArea.trim(),
-        ...(roleLabel === "Homeowner" ? { home_address: cleanAddress(homeAddress) } : {}),
+        ...(roleLabel === "Homeowner"
+          ? { home_address: cleanAddress(homeAddress), phone: phone.trim() }
+          : {}),
       },
     });
 
@@ -176,6 +184,23 @@ export default function ProfilePage() {
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
           />
         </div>
+
+        {roleLabel === "Homeowner" && (
+          <div>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Phone Number")}</label>
+            <input
+              type="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder={t("e.g., 050-123-4567")}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+            />
+            <p className="text-xs text-slate-500 mt-1">
+              {t("Private. Only shared with the pro you hire.")}
+            </p>
+          </div>
+        )}
 
         {roleLabel === "Homeowner" && (
           <div>

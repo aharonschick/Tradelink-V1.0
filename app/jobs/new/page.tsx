@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Select from "@/components/Select";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -14,27 +15,12 @@ import {
   type HomeAddress,
 } from "@/lib/address";
 import { useLanguage } from "@/lib/i18n";
-
-type TradeRate = {
-  trade: string;
-  hourly_rate: number;
-};
-
-type WorkerOption = {
-  id: string;
-  full_name: string;
-  trade: string;
-  service_area: string;
-  hourly_rate: number;
-  years_experience: number;
-  languages?: string;
-  avatar_url?: string;
-  bio: string;
-  is_verified: boolean;
-  average_rating?: number;
-  review_count?: number;
-  trade_rates?: TradeRate[];
-};
+import {
+  getWorkerRateForTrade,
+  pickAutoSelectWorker,
+  workerOffersTrade,
+  type WorkerOption,
+} from "@/lib/matching";
 
 const ALL_TRADES = [
   "Plumbing",
@@ -67,25 +53,6 @@ function buildFallbackScope(issue: string, trade: string, t: (text: string) => s
     t("• Approximate age of the fixture/system and when the issue started."),
     t("• Any shut-off valve, breaker panel, or parking/access instructions."),
   ].join("\n");
-}
-
-function getWorkerRateForTrade(worker: WorkerOption, targetTrade: string): number {
-  if (Array.isArray(worker.trade_rates) && worker.trade_rates.length > 0) {
-    const match = worker.trade_rates.find(
-      (tr) => tr.trade.toLowerCase() === targetTrade.toLowerCase()
-    );
-    if (match) return Number(match.hourly_rate) || worker.hourly_rate;
-  }
-  return worker.hourly_rate;
-}
-
-function workerOffersTrade(worker: WorkerOption, targetTrade: string): boolean {
-  if (Array.isArray(worker.trade_rates) && worker.trade_rates.length > 0) {
-    return worker.trade_rates.some(
-      (tr) => tr.trade.toLowerCase() === targetTrade.toLowerCase()
-    );
-  }
-  return (worker.trade || "").toLowerCase() === targetTrade.toLowerCase();
 }
 
 export default function NewJobPage() {
@@ -198,25 +165,6 @@ export default function NewJobPage() {
     }
   }
 
-  function pickAutoSelectWorker(workers: WorkerOption[]): WorkerOption | null {
-    const tradeMatches = workers.filter((w) => workerOffersTrade(w, trade));
-    const pool = tradeMatches.length > 0 ? tradeMatches : workers;
-    if (pool.length === 0) return null;
-
-    const sorted = [...pool].sort((a, b) => {
-      if (savedPriority === "lowest_rate") {
-        return getWorkerRateForTrade(a, trade) - getWorkerRateForTrade(b, trade);
-      }
-      if (savedPriority === "verified_first") {
-        if (a.is_verified !== b.is_verified) return a.is_verified ? -1 : 1;
-        return (b.years_experience || 0) - (a.years_experience || 0);
-      }
-      return (b.years_experience || 0) - (a.years_experience || 0);
-    });
-
-    return sorted[0];
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setStatusMessage(null);
@@ -263,7 +211,7 @@ export default function NewJobPage() {
     let initialStatus = "open";
 
     if (matchMode === "auto_select") {
-      const autoMatched = pickAutoSelectWorker(availableWorkers);
+      const autoMatched = pickAutoSelectWorker(availableWorkers, trade, savedPriority);
       if (autoMatched) {
         assignedWorkerId = autoMatched.id;
         initialStatus = "in_progress";
@@ -297,7 +245,11 @@ export default function NewJobPage() {
     if (!error && createdJob) {
       const { error: addrErr } = await supabase
         .from("job_addresses")
-        .insert({ job_id: createdJob.id, ...jobAddress });
+        .insert({
+          job_id: createdJob.id,
+          ...jobAddress,
+          phone: session.user.user_metadata?.phone || null,
+        });
       addressError = addrErr?.message || null;
       if (!homeAddress && saveAsHome) {
         await supabase.auth.updateUser({ data: { home_address: jobAddress } });
@@ -436,20 +388,15 @@ export default function NewJobPage() {
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Trade Category")}</label>
-            <select
+            <Select
               value={trade}
-              onChange={(e) => {
-                setTrade(e.target.value);
+              onChange={(v) => {
+                setTrade(v);
                 setSelectedWorkerId("");
               }}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
-            >
-              {ALL_TRADES.map((tradeName) => (
-                <option key={tradeName} value={tradeName}>
-                  {t(tradeName)}
-                </option>
-              ))}
-            </select>
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+              options={ALL_TRADES.map((tradeName) => ({ value: tradeName, label: t(tradeName) }))}
+            />
           </div>
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
@@ -514,15 +461,16 @@ export default function NewJobPage() {
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Level of Urgency")}</label>
-            <select
+            <Select
               value={urgency}
-              onChange={(e) => setUrgency(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
-            >
-              <option value="standard">{t("Standard (Within a week)")}</option>
-              <option value="urgent">{t("Urgent (Within 24–48 hours)")}</option>
-              <option value="emergency">{t("Emergency (Same-day / Immediate)")}</option>
-            </select>
+              onChange={(v) => setUrgency(v)}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+              options={[
+                { value: "standard", label: t("Standard (Within a week)") },
+                { value: "urgent", label: t("Urgent (Within 24–48 hours)") },
+                { value: "emergency", label: t("Emergency (Same-day / Immediate)") },
+              ]}
+            />
           </div>
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Preferred Date & Time")}</label>
@@ -536,18 +484,13 @@ export default function NewJobPage() {
                 aria-label={t("Preferred date")}
                 className="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
               />
-              <select
+              <Select
                 value={preferredTime}
-                onChange={(e) => setPreferredTime(e.target.value)}
+                onChange={(v) => setPreferredTime(v)}
                 aria-label={t("Preferred time window")}
-                className="flex-1 min-w-0 rounded-xl border border-slate-300 px-2 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
-              >
-                {TIME_WINDOWS.map((w) => (
-                  <option key={w} value={w}>
-                    {t(w)}
-                  </option>
-                ))}
-              </select>
+                className="flex-1 min-w-0 rounded-xl border border-slate-300 px-2 py-2.5 text-sm text-[#0B1F44]"
+                options={TIME_WINDOWS.map((w) => ({ value: w, label: t(w) }))}
+              />
             </div>
           </div>
         </div>
@@ -556,27 +499,29 @@ export default function NewJobPage() {
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Property Type")}</label>
-            <select
+            <Select
               value={propertyType}
-              onChange={(e) => setPropertyType(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
-            >
-              <option value="Apartment / Condo">{t("Apartment / Condo")}</option>
-              <option value="Private House">{t("Private House")}</option>
-              <option value="Office / Commercial">{t("Office / Commercial")}</option>
-            </select>
+              onChange={(v) => setPropertyType(v)}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+              options={[
+                { value: "Apartment / Condo", label: t("Apartment / Condo") },
+                { value: "Private House", label: t("Private House") },
+                { value: "Office / Commercial", label: t("Office / Commercial") },
+              ]}
+            />
           </div>
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Parts & Materials")}</label>
-            <select
+            <Select
               value={materialsProvided}
-              onChange={(e) => setMaterialsProvided(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
-            >
-              <option value="Pro supplies parts">{t("Pro supplies parts")}</option>
-              <option value="I already have the parts">{t("I already have the parts")}</option>
-              <option value="Need pro advice first">{t("Need pro advice first")}</option>
-            </select>
+              onChange={(v) => setMaterialsProvided(v)}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+              options={[
+                { value: "Pro supplies parts", label: t("Pro supplies parts") },
+                { value: "I already have the parts", label: t("I already have the parts") },
+                { value: "Need pro advice first", label: t("Need pro advice first") },
+              ]}
+            />
           </div>
         </div>
 
@@ -653,16 +598,17 @@ export default function NewJobPage() {
                   placeholder={t("Filter verified {trade} pros by name, area, or language...", { trade: t(trade) })}
                   className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0B1F44]"
                 />
-                <select
+                <Select
                   value={workerSort}
-                  onChange={(e) => setWorkerSort(e.target.value as typeof workerSort)}
+                  onChange={(v) => setWorkerSort(v as typeof workerSort)}
                   aria-label={t("Sort pros")}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
-                >
-                  <option value="rating">{t("Top rated")}</option>
-                  <option value="price_low">{t("Lowest price")}</option>
-                  <option value="experience">{t("Most experienced")}</option>
-                </select>
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                  options={[
+                    { value: "rating", label: t("Top rated") },
+                    { value: "price_low", label: t("Lowest price") },
+                    { value: "experience", label: t("Most experienced") },
+                  ]}
+                />
               </div>
 
               {sortedWorkers.length === 0 ? (

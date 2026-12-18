@@ -33,3 +33,8 @@ export function toAddressMap(
     rows.map((r) => [r.job_id, { street: r.street, city: r.city, zip: r.zip || "" }])
   );
 }
+
+export function isValidPhone(phone: string): boolean {
+  const digits = phone.replace(/\D/g, "");
+  return /^\+?[\d\s().-]+$/.test(phone.trim()) && digits.length >= 7 && digits.length <= 15;
+}

@@ -94,6 +94,9 @@ create table if not exists public.job_addresses (
   created_at timestamptz not null default now()
 );
 
+-- Homeowner phone, copied from their profile when the job is posted; same visibility as the address.
+alter table public.job_addresses add column if not exists phone text;
+
 alter table public.admin_users enable row level security;
 alter table public.worker_profiles enable row level security;
 alter table public.repair_jobs enable row level security;

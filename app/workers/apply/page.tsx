@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Select from "@/components/Select";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useLanguage } from "@/lib/i18n";
@@ -334,17 +335,12 @@ export default function WorkerApplyPage() {
             {tradeRates.map((row, index) => (
               <div key={index} className="grid grid-cols-12 gap-2.5 items-center">
                 <div className="col-span-7">
-                  <select
+                  <Select
                     value={row.trade}
-                    onChange={(e) => updateTradeRow(index, "trade", e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44] bg-white"
-                  >
-                    {ALL_TRADES.map((tradeName) => (
-                      <option key={tradeName} value={tradeName}>
-                        {tradeName}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => updateTradeRow(index, "trade", v)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44]"
+                    options={ALL_TRADES.map((tradeName) => ({ value: tradeName, label: t(tradeName) }))}
+                  />
                 </div>
 
                 <div className="col-span-4 relative">

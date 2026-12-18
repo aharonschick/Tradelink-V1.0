@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Select from "@/components/Select";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { formatScheduledDate } from "@/lib/jobSchedule";
@@ -287,7 +288,7 @@ export default function AdminDashboardPage() {
           <p className="text-3xl font-extrabold text-[#0B1F44] mt-1">{jobs.length}</p>
         </div>
         <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-500 uppercase">{t("Open Jobs")}</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">{t("Pending Jobs")}</p>
           <p className="text-3xl font-extrabold text-emerald-700 mt-1">
             {jobs.filter((j) => j.status === "open").length}
           </p>
@@ -523,16 +524,17 @@ export default function AdminDashboardPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <select
+                  <Select
                     value={job.status || "open"}
-                    onChange={(e) => updateJobStatus(job.id, e.target.value)}
-                    className="text-xs font-semibold border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-[#0B1F44]"
-                  >
-                    <option value="open">{t("open")}</option>
-                    <option value="in_progress">{t("in_progress")}</option>
-                    <option value="completed">{t("completed")}</option>
-                    <option value="closed">{t("closed")}</option>
-                  </select>
+                    onChange={(v) => updateJobStatus(job.id, v)}
+                    className="text-xs font-semibold border border-slate-300 rounded-lg px-2.5 py-1.5 text-[#0B1F44]"
+                    options={[
+                      { value: "open", label: t("pending") },
+                      { value: "in_progress", label: t("in_progress") },
+                      { value: "completed", label: t("completed") },
+                      { value: "closed", label: t("closed") },
+                    ]}
+                  />
                   <button
                     type="button"
                     onClick={() => deleteJob(job.id)}

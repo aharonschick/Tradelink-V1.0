@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import AddressFields from "@/components/AddressFields";
-import { EMPTY_ADDRESS, cleanAddress, type HomeAddress } from "@/lib/address";
+import { EMPTY_ADDRESS, cleanAddress, isValidPhone, type HomeAddress } from "@/lib/address";
 import { useLanguage } from "@/lib/i18n";
 
 export default function LoginPage() {
@@ -14,6 +14,7 @@ export default function LoginPage() {
   const [accountRole, setAccountRole] = useState<"homeowner" | "worker">("homeowner");
   const [fullName, setFullName] = useState("");
   const [homeAddress, setHomeAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,6 +32,11 @@ export default function LoginPage() {
       return;
     }
 
+    if (mode === "signup" && accountRole === "homeowner" && !isValidPhone(phone)) {
+      setMessage({ type: "error", text: t("Please enter a valid phone number.") });
+      return;
+    }
+
     setLoading(true);
 
     if (mode === "signup") {
@@ -45,6 +51,8 @@ export default function LoginPage() {
               ? {
                   home_address: cleanAddress(homeAddress),
                   service_area: cleanAddress(homeAddress).city,
+                  phone: phone.trim(),
+                  welcome_seen: false,
                 }
               : {}),
           },
@@ -59,7 +67,7 @@ export default function LoginPage() {
       }
 
       if (data.session) {
-        router.push(accountRole === "worker" ? "/workers/apply" : "/dashboard");
+        router.push(accountRole === "worker" ? "/workers/apply" : "/welcome");
         router.refresh();
       } else {
         setMessage({
@@ -80,8 +88,10 @@ export default function LoginPage() {
         return;
       }
 
-      const role = data.user?.user_metadata?.role;
-      router.push(role === "worker" ? "/workers" : "/dashboard");
+      const meta = data.user?.user_metadata;
+      router.push(
+        meta?.role === "worker" ? "/workers" : meta?.welcome_seen === false ? "/welcome" : "/dashboard"
+      );
       router.refresh();
     }
   }
@@ -177,6 +187,24 @@ export default function LoginPage() {
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
                 />
               </div>
+
+              {accountRole === "homeowner" && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#0B1F44] mb-1">{t("Phone Number")}</label>
+                  <input
+                    required
+                    type="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder={t("e.g., 050-123-4567")}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    {t("Only shared with the pro you hire.")}
+                  </p>
+                </div>
+              )}
 
               {accountRole === "homeowner" && (
                 <div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Select from "@/components/Select";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
@@ -121,6 +122,7 @@ export default function WorkersPortalPage() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [jobAddresses, setJobAddresses] = useState<Record<string, HomeAddress>>({});
+  const [jobPhones, setJobPhones] = useState<Record<string, string>>({});
   const [myBidJobIds, setMyBidJobIds] = useState<Set<string>>(new Set());
 
   // Edit / Onboarding profile state
@@ -222,9 +224,16 @@ export default function WorkersPortalPage() {
         if (assignedIds.length > 0) {
           const { data: addressRows } = await supabase
             .from("job_addresses")
-            .select("job_id, street, city, zip")
+            .select("job_id, street, city, zip, phone")
             .in("job_id", assignedIds);
-          if (isMounted && addressRows) setJobAddresses(toAddressMap(addressRows));
+          if (isMounted && addressRows) {
+            setJobAddresses(toAddressMap(addressRows));
+            setJobPhones(
+              Object.fromEntries(
+                addressRows.filter((r) => r.phone).map((r) => [r.job_id, r.phone as string])
+              )
+            );
+          }
         }
 
         if (isMounted) {
@@ -573,17 +582,12 @@ export default function WorkersPortalPage() {
               {tradeRates.map((row, index) => (
                 <div key={index} className="grid grid-cols-12 gap-2.5 items-center">
                   <div className="col-span-7">
-                    <select
+                    <Select
                       value={row.trade}
-                      onChange={(e) => updateTradeRow(index, "trade", e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44] bg-white"
-                    >
-                      {ALL_TRADES.map((tradeName) => (
-                        <option key={tradeName} value={tradeName}>
-                          {t(tradeName)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => updateTradeRow(index, "trade", v)}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44]"
+                      options={ALL_TRADES.map((tradeName) => ({ value: tradeName, label: t(tradeName) }))}
+                    />
                   </div>
 
                   <div className="col-span-4 relative">
@@ -881,6 +885,15 @@ export default function WorkersPortalPage() {
                     <p className="text-xs text-slate-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
                       <span className="font-semibold text-emerald-800">{t("Job address:")}</span>{" "}
                       {formatAddress(jobAddresses[job.id])}
+                      {jobPhones[job.id] && (
+                        <>
+                          <br />
+                          <span className="font-semibold text-emerald-800">{t("Homeowner phone:")}</span>{" "}
+                          <a href={`tel:${jobPhones[job.id]}`} className="underline">
+                            {jobPhones[job.id]}
+                          </a>
+                        </>
+                      )}
                     </p>
                   )}
 
