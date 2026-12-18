@@ -99,7 +99,6 @@ export default function ProfilePage() {
     setDeletingAccount(true);
     setBanner(null);
 
-    await disablePush().catch(() => {});
     const { error } = await supabase.rpc("delete_own_account");
 
     if (error) {
@@ -111,6 +110,7 @@ export default function ProfilePage() {
       return;
     }
 
+    await disablePush().catch(() => {});
     await supabase.auth.signOut();
     router.push("/");
     router.refresh();
