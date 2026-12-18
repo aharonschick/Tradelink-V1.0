@@ -54,18 +54,18 @@ const ALL_TRADES = [
   "Landscaping",
 ];
 
-function buildFallbackScope(issue: string, trade: string) {
+function buildFallbackScope(issue: string, trade: string, t: (text: string) => string) {
   return [
-    `Summary (${trade}): ${issue.trim()}`,
+    `${t("Summary")} (${t(trade)}): ${issue.trim()}`,
     "",
-    "Suggested Scope of Work:",
-    "• Inspect the affected area and diagnose the root cause before starting repairs.",
-    "• Provide a clear breakdown of required replacement parts and labor.",
-    "• Complete the repair to code, test operation, and clean up the work area.",
+    t("Suggested Scope of Work:"),
+    t("• Inspect the affected area and diagnose the root cause before starting repairs."),
+    t("• Provide a clear breakdown of required replacement parts and labor."),
+    t("• Complete the repair to code, test operation, and clean up the work area."),
     "",
-    "Helpful Details for Your Pro:",
-    "• Approximate age of the fixture/system and when the issue started.",
-    "• Any shut-off valve, breaker panel, or parking/access instructions.",
+    t("Helpful Details for Your Pro:"),
+    t("• Approximate age of the fixture/system and when the issue started."),
+    t("• Any shut-off valve, breaker panel, or parking/access instructions."),
   ].join("\n");
 }
 
@@ -186,11 +186,11 @@ export default function NewJobPage() {
           return;
         }
       }
-      const draft = buildFallbackScope(bobPrompt, trade);
+      const draft = buildFallbackScope(bobPrompt, trade, t);
       setDescription((prev) => (prev ? `${prev}\n\n${draft}` : draft));
       if (!title.trim()) setTitle(bobPrompt.trim().slice(0, 60));
     } catch {
-      const draft = buildFallbackScope(bobPrompt, trade);
+      const draft = buildFallbackScope(bobPrompt, trade, t);
       setDescription((prev) => (prev ? `${prev}\n\n${draft}` : draft));
       if (!title.trim()) setTitle(bobPrompt.trim().slice(0, 60));
     } finally {

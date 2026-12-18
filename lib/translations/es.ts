@@ -494,4 +494,12 @@ export const es: Record<string, string> = {
   "How can I help you?": "¿Cómo puedo ayudarte?",
   "Close chat with Bob": "Cerrar chat con Bob",
   "Hi, I'm Bob! Tell me what needs fixing or what you need help with, and I'll point you in the right direction.": "¡Hola, soy Bob! Cuéntame qué hay que arreglar o en qué necesitas ayuda, y te orientaré.",
+"Summary": "Resumen",
+  "Suggested Scope of Work:": "Alcance de trabajo sugerido:",
+  "• Inspect the affected area and diagnose the root cause before starting repairs.": "• Inspeccionar el área afectada y diagnosticar la causa antes de empezar la reparación.",
+  "• Provide a clear breakdown of required replacement parts and labor.": "• Detallar claramente las piezas de repuesto y la mano de obra necesarias.",
+  "• Complete the repair to code, test operation, and clean up the work area.": "• Completar la reparación según el código, probar el funcionamiento y limpiar el área de trabajo.",
+  "Helpful Details for Your Pro:": "Detalles útiles para tu profesional:",
+  "• Approximate age of the fixture/system and when the issue started.": "• Antigüedad aproximada del equipo/sistema y cuándo comenzó el problema.",
+  "• Any shut-off valve, breaker panel, or parking/access instructions.": "• Ubicación de la llave de paso o del panel eléctrico, e instrucciones de estacionamiento/acceso.",
 };
