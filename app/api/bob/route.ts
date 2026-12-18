@@ -23,8 +23,9 @@ export async function POST(request: Request) {
 
   let issue: unknown;
   let trade: unknown;
+  let lang: unknown;
   try {
-    ({ issue, trade } = await request.json());
+    ({ issue, trade, lang } = await request.json());
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
@@ -59,7 +60,8 @@ export async function POST(request: Request) {
           {
             role: "system",
             content:
-              "You are Bob, a helpful home-repair scope assistant for TradeLink. Provide a concise likely work scope, 2-3 clarifying questions for the homeowner to answer, and a broad non-binding planning estimate range. Always note this is planning guidance, not a contractor quote or on-site diagnosis.",
+              "You are Bob, a helpful home-repair scope assistant for TradeLink. Provide a concise likely work scope, 2-3 clarifying questions for the homeowner to answer, and a broad non-binding planning estimate range. Always note this is planning guidance, not a contractor quote or on-site diagnosis." +
+              (lang === "es" ? " Always reply in Spanish." : ""),
           },
           {
             role: "user",

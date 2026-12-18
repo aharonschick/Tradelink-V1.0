@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { formatScheduledDate } from "@/lib/jobSchedule";
+import { dateLocale, useLanguage } from "@/lib/i18n";
 
 type TradeRate = {
   trade: string;
@@ -53,6 +54,7 @@ type AdminWorker = {
 };
 
 export default function AdminDashboardPage() {
+  const { t, lang } = useLanguage();
   const router = useRouter();
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -132,7 +134,7 @@ export default function AdminDashboardPage() {
   async function handleDeleteUserAccount(account: AdminUserAccount) {
     if (!supabase) return;
     const confirmed = window.confirm(
-      `Permanently delete ${account.full_name} (${account.email}) and all of their jobs, bids, and messages?`
+      t("Permanently delete {name} ({email}) and all of their jobs, bids, and messages?", { name: account.full_name ?? "", email: account.email ?? "" })
     );
     if (!confirmed) return;
 
@@ -146,12 +148,12 @@ export default function AdminDashboardPage() {
     setDeletingUserId(null);
 
     if (error) {
-      setBanner(`Could not delete account: ${error.message}`);
+      setBanner(t("Could not delete account: {error}", { error: error.message }));
     } else {
       setAccounts((prev) => prev.filter((a) => a.id !== account.id));
       setWorkers((prev) => prev.filter((w) => w.id !== account.id));
       setJobs((prev) => prev.filter((j) => j.homeowner_id !== account.id));
-      setBanner(`Deleted account for ${account.full_name} (${account.email}).`);
+      setBanner(t("Deleted account for {name} ({email}).", { name: account.full_name ?? "", email: account.email ?? "" }));
     }
   }
 
@@ -224,7 +226,7 @@ export default function AdminDashboardPage() {
 
   async function deleteJob(jobId: string) {
     if (!supabase) return;
-    if (!window.confirm("Delete this repair request permanently?")) return;
+    if (!window.confirm(t("Delete this repair request permanently?"))) return;
 
     const { error } = await supabase.from("repair_jobs").delete().eq("id", jobId);
     if (!error) {
@@ -235,7 +237,7 @@ export default function AdminDashboardPage() {
   if (loading || !authorized) {
     return (
       <div className="max-w-6xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
-        Verifying admin access...
+        {t("Verifying admin access...")}
       </div>
     );
   }
@@ -258,9 +260,9 @@ export default function AdminDashboardPage() {
   return (
     <div className="max-w-6xl mx-auto px-4 py-10 space-y-10">
       <section className="bg-[#0B1F44] text-white rounded-3xl p-8 shadow-sm">
-        <h1 className="text-3xl font-extrabold">TradeLink Admin Console</h1>
+        <h1 className="text-3xl font-extrabold">{t("TradeLink Admin Console")}</h1>
         <p className="text-blue-100 text-sm mt-1">
-          Search &amp; manage all homeowner and pro accounts, inspect worker ID photos, and monitor repair requests.
+          {t("Search & manage all homeowner and pro accounts, inspect worker ID photos, and monitor repair requests.")}
         </p>
       </section>
 
@@ -273,19 +275,19 @@ export default function AdminDashboardPage() {
       {/* Summary Stats */}
       <section className="grid sm:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Total Accounts</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">{t("Total Accounts")}</p>
           <p className="text-3xl font-extrabold text-[#0B1F44] mt-1">{accounts.length}</p>
         </div>
         <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Registered Pros</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">{t("Registered Pros")}</p>
           <p className="text-3xl font-extrabold text-blue-700 mt-1">{workers.length}</p>
         </div>
         <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Total Jobs</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">{t("Total Jobs")}</p>
           <p className="text-3xl font-extrabold text-[#0B1F44] mt-1">{jobs.length}</p>
         </div>
         <div className="bg-white border border-slate-300 rounded-2xl p-5 shadow-sm">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Open Jobs</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase">{t("Open Jobs")}</p>
           <p className="text-3xl font-extrabold text-emerald-700 mt-1">
             {jobs.filter((j) => j.status === "open").length}
           </p>
@@ -297,10 +299,10 @@ export default function AdminDashboardPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-[#0B1F44]">
-              All Pro &amp; Homeowner Accounts ({filteredAccounts.length})
+              {t("All Pro & Homeowner Accounts ({count})", { count: filteredAccounts.length })}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Search by name, email, phone, or neighborhood and remove accounts if needed.
+              {t("Search by name, email, phone, or neighborhood and remove accounts if needed.")}
             </p>
           </div>
 
@@ -316,7 +318,7 @@ export default function AdminDashboardPage() {
                     : "text-slate-600 hover:text-[#0B1F44]"
                 }`}
               >
-                {roleTab === "all" ? "All" : roleTab === "pro" ? "Pros" : "Homeowners"}
+                {roleTab === "all" ? t("All") : roleTab === "pro" ? t("Pros") : t("Homeowners")}
               </button>
             ))}
           </div>
@@ -326,13 +328,13 @@ export default function AdminDashboardPage() {
           type="text"
           value={userSearch}
           onChange={(e) => setUserSearch(e.target.value)}
-          placeholder="Search accounts by name, email, phone number, or service area..."
+          placeholder={t("Search accounts by name, email, phone number, or service area...")}
           className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm text-[#0B1F44]"
         />
 
         {filteredAccounts.length === 0 ? (
           <p className="text-sm text-slate-500 py-4 text-center">
-            No user accounts match your current search filter.
+            {t("No user accounts match your current search filter.")}
           </p>
         ) : (
           <div className="divide-y divide-slate-200">
@@ -357,7 +359,7 @@ export default function AdminDashboardPage() {
                     </span>
                     {acc.role === "pro" && acc.is_verified && (
                       <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
-                        ID Verified
+                        {t("ID Verified")}
                       </span>
                     )}
                   </div>
@@ -366,7 +368,7 @@ export default function AdminDashboardPage() {
                     {acc.phone ? ` • Phone: ${acc.phone}` : ""}
                     {acc.service_area ? ` • Area: ${acc.service_area}` : ""}
                     {acc.created_at
-                      ? ` • Joined ${new Date(acc.created_at).toLocaleDateString()}`
+                      ? ` • ${t("Joined {date}", { date: new Date(acc.created_at).toLocaleDateString(dateLocale(lang)) })}`
                       : ""}
                   </p>
                 </div>
@@ -378,7 +380,7 @@ export default function AdminDashboardPage() {
                     onClick={() => handleDeleteUserAccount(acc)}
                     className="self-start sm:self-center text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-3.5 py-2 rounded-xl transition disabled:opacity-50"
                   >
-                    {deletingUserId === acc.id ? "Deleting..." : "Delete Account"}
+                    {deletingUserId === acc.id ? t("Deleting...") : t("Delete Account")}
                   </button>
                 )}
               </div>
@@ -389,9 +391,9 @@ export default function AdminDashboardPage() {
 
       {/* Worker Verification Management */}
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
-        <h2 className="text-xl font-bold text-[#0B1F44]">Tradespeople Applications &amp; ID Verification</h2>
+        <h2 className="text-xl font-bold text-[#0B1F44]">{t("Tradespeople Applications & ID Verification")}</h2>
         {workers.length === 0 ? (
-          <p className="text-sm text-slate-500">No tradespeople registered yet.</p>
+          <p className="text-sm text-slate-500">{t("No tradespeople registered yet.")}</p>
         ) : (
           <div className="divide-y divide-slate-200">
             {workers.map((worker) => {
@@ -409,12 +411,12 @@ export default function AdminDashboardPage() {
                         <p className="font-bold text-[#0B1F44]">{worker.full_name}</p>
                         {worker.age && (
                           <span className="text-xs bg-slate-100 px-2 py-0.5 rounded-md text-slate-700">
-                            Age {worker.age}
+                            {t("Age")}{" "}{worker.age}
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-slate-600">
-                        {worker.service_area} &bull; {worker.years_experience} yrs exp
+                        {worker.service_area}{" "}{t("•")}{" "}{worker.years_experience}{" "}{t("yrs exp")}
                         {worker.phone ? ` • Phone: ${worker.phone}` : ""}
                         {worker.languages ? ` • Languages: ${worker.languages}` : ""}
                       </p>
@@ -424,7 +426,7 @@ export default function AdminDashboardPage() {
                             key={r.trade}
                             className="text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-md"
                           >
-                            {r.trade}: ${r.hourly_rate}/hr
+                            {t(r.trade)}: ${r.hourly_rate}{t("/hr")}
                           </span>
                         ))}
                       </div>
@@ -438,10 +440,10 @@ export default function AdminDashboardPage() {
                           className="text-xs font-semibold px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-[#0B1F44] hover:border-blue-500 transition"
                         >
                           {loadingDocsId === worker.id
-                            ? "Loading Photos..."
+                            ? t("Loading Photos...")
                             : docs
-                            ? "Hide Photos"
-                            : "View ID & Selfie"}
+                            ? t("Hide Photos")
+                            : t("View ID & Selfie")}
                         </button>
                       )}
 
@@ -454,7 +456,7 @@ export default function AdminDashboardPage() {
                             : "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
                         }`}
                       >
-                        {worker.is_verified ? "Verified (Click to Revoke)" : "Approve & Verify Pro"}
+                        {worker.is_verified ? t("Verified (Click to Revoke)") : t("Approve & Verify Pro")}
                       </button>
                     </div>
                   </div>
@@ -462,7 +464,7 @@ export default function AdminDashboardPage() {
                   {docs && (
                     <div className="grid sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-2xl p-4">
                       <div className="space-y-1.5">
-                        <p className="text-xs font-bold text-[#0B1F44]">Government ID / Driver&apos;s License</p>
+                        <p className="text-xs font-bold text-[#0B1F44]">{t("Government ID / Driver's License")}</p>
                         {docs.idUrl ? (
                           <a href={docs.idUrl} target="_blank" rel="noreferrer">
                             <img
@@ -472,12 +474,12 @@ export default function AdminDashboardPage() {
                             />
                           </a>
                         ) : (
-                          <p className="text-xs text-slate-500">No ID photo uploaded.</p>
+                          <p className="text-xs text-slate-500">{t("No ID photo uploaded.")}</p>
                         )}
                       </div>
 
                       <div className="space-y-1.5">
-                        <p className="text-xs font-bold text-[#0B1F44]">Applicant Selfie Photo</p>
+                        <p className="text-xs font-bold text-[#0B1F44]">{t("Applicant Selfie Photo")}</p>
                         {docs.selfieUrl ? (
                           <a href={docs.selfieUrl} target="_blank" rel="noreferrer">
                             <img
@@ -487,7 +489,7 @@ export default function AdminDashboardPage() {
                             />
                           </a>
                         ) : (
-                          <p className="text-xs text-slate-500">No selfie uploaded.</p>
+                          <p className="text-xs text-slate-500">{t("No selfie uploaded.")}</p>
                         )}
                       </div>
                     </div>
@@ -501,9 +503,9 @@ export default function AdminDashboardPage() {
 
       {/* All Platform Jobs */}
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
-        <h2 className="text-xl font-bold text-[#0B1F44]">All Repair Requests</h2>
+        <h2 className="text-xl font-bold text-[#0B1F44]">{t("All Repair Requests")}</h2>
         {jobs.length === 0 ? (
-          <p className="text-sm text-slate-500">No repair requests found.</p>
+          <p className="text-sm text-slate-500">{t("No repair requests found.")}</p>
         ) : (
           <div className="divide-y divide-slate-200">
             {jobs.map((job) => (
@@ -514,7 +516,7 @@ export default function AdminDashboardPage() {
                 <div className="space-y-0.5">
                   <p className="font-bold text-[#0B1F44]">{job.title}</p>
                   <p className="text-xs text-slate-500">
-                    {job.trade} &bull; {job.service_area}
+                    {t(job.trade)}{" "}{t("•")}{" "}{job.service_area}
                     {job.scheduled_date ? ` • ${formatScheduledDate(job.scheduled_date)}` : ""}
                     {job.property_type ? ` • ${job.property_type}` : ""}
                     {job.materials_provided ? ` • ${job.materials_provided}` : ""}
@@ -526,17 +528,17 @@ export default function AdminDashboardPage() {
                     onChange={(e) => updateJobStatus(job.id, e.target.value)}
                     className="text-xs font-semibold border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-[#0B1F44]"
                   >
-                    <option value="open">open</option>
-                    <option value="in_progress">in_progress</option>
-                    <option value="completed">completed</option>
-                    <option value="closed">closed</option>
+                    <option value="open">{t("open")}</option>
+                    <option value="in_progress">{t("in_progress")}</option>
+                    <option value="completed">{t("completed")}</option>
+                    <option value="closed">{t("closed")}</option>
                   </select>
                   <button
                     type="button"
                     onClick={() => deleteJob(job.id)}
                     className="text-xs font-semibold text-red-700 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition"
                   >
-                    Delete
+                    {t("Delete")}
                   </button>
                 </div>
               </div>

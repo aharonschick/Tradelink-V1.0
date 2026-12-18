@@ -1,3 +1,5 @@
+import { dateLocale, translate, type Lang } from "@/lib/i18n";
+
 export const TIME_WINDOWS = [
   "Morning (8am–12pm)",
   "Afternoon (12pm–4pm)",
@@ -22,9 +24,9 @@ export function parseISODate(value: string): Date {
   return new Date(y, m - 1, d);
 }
 
-export function formatScheduledDate(value?: string | null): string {
-  if (!value) return "No date set";
-  return parseISODate(value).toLocaleDateString(undefined, {
+export function formatScheduledDate(value?: string | null, lang: Lang = "en"): string {
+  if (!value) return translate(lang, "No date set");
+  return parseISODate(value).toLocaleDateString(dateLocale(lang), {
     weekday: "short",
     month: "short",
     day: "numeric",

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { HomeAddress } from "@/lib/address";
 import { GOOGLE_MAPS_API_KEY, addressFromPlace, loadPlacesLibrary } from "@/lib/googleMaps";
+import { useLanguage } from "@/lib/i18n";
 
 const MIN_QUERY_LENGTH = 3;
 const DEBOUNCE_MS = 250;
@@ -19,6 +20,7 @@ export default function AddressFields({
   required?: boolean;
   inputClassName: string;
 }) {
+  const { t } = useLanguage();
   const [suggestions, setSuggestions] = useState<google.maps.places.PlacePrediction[]>([]);
   const [open, setOpen] = useState(false);
   const sessionToken = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
@@ -97,11 +99,11 @@ export default function AddressFields({
           required={required}
           type="text"
           autoComplete={GOOGLE_MAPS_API_KEY ? "off" : "street-address"}
-          aria-label="Street address"
+          aria-label={t("Street address")}
           aria-expanded={showSuggestions}
           aria-autocomplete={GOOGLE_MAPS_API_KEY ? "list" : undefined}
           role={GOOGLE_MAPS_API_KEY ? "combobox" : undefined}
-          placeholder={GOOGLE_MAPS_API_KEY ? "Start typing your address" : "Street address, apt / unit"}
+          placeholder={GOOGLE_MAPS_API_KEY ? t("Start typing your address") : t("Street address, apt / unit")}
           value={value.street}
           onChange={handleStreetChange}
           onFocus={() => suggestions.length > 0 && setOpen(true)}
@@ -129,7 +131,7 @@ export default function AddressFields({
                 </button>
               </li>
             ))}
-            <li className="px-3 py-1 text-right text-[10px] text-slate-400">powered by Google</li>
+            <li className="px-3 py-1 text-right text-[10px] text-slate-400">{t("powered by Google")}</li>
           </ul>
         )}
       </div>
@@ -138,8 +140,8 @@ export default function AddressFields({
           required={required}
           type="text"
           autoComplete="address-level2"
-          aria-label="City"
-          placeholder="City"
+          aria-label={t("City")}
+          placeholder={t("City")}
           value={value.city}
           onChange={update("city")}
           className={`col-span-2 ${inputClassName}`}
@@ -147,8 +149,8 @@ export default function AddressFields({
         <input
           type="text"
           autoComplete="postal-code"
-          aria-label="ZIP / postal code"
-          placeholder="ZIP (optional)"
+          aria-label={t("ZIP / postal code")}
+          placeholder={t("ZIP (optional)")}
           value={value.zip}
           onChange={update("zip")}
           className={inputClassName}
