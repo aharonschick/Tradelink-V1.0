@@ -519,6 +519,9 @@ export default function DashboardPage() {
     if (!supabase) return;
     if (!window.confirm(t("Are you sure you want to delete this repair request?"))) return;
 
+    // Storage policies check job ownership, so photos must be removed while the job still exists.
+    const photos = jobs.find((j) => j.id === jobId)?.photos || [];
+    if (photos.length > 0) await supabase.storage.from(JOB_PHOTOS_BUCKET).remove(photos);
     const { error } = await supabase.from("repair_jobs").delete().eq("id", jobId);
     if (error) {
       setStatusBanner(t("Could not delete job: {error}", { error: error.message }));
