@@ -482,7 +482,7 @@ export const es: Record<string, string> = {
   "powered by Google": "con la tecnología de Google",
   "City": "Ciudad",
   "ZIP / postal code": "Código postal",
-  "ZIP (optional)": "Código postal (opcional)",
+  "ZIP (optional)": "C. P. (opcional)",
 
   // Bob
   "Bob couldn't answer right now. Please try again.": "Bob no pudo responder en este momento. Inténtalo de nuevo.",
