@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Select from "@/components/Select";
 import Link from "next/link";
 import { DEMO_JOBS, DEMO_WORKERS } from "@/lib/demoData";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
@@ -379,16 +380,17 @@ export default function HomePage() {
               <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
                 {t("Urgency Level")}
               </label>
-              <select
+              <Select
                 value={proUrgencyFilter}
-                onChange={(e) => setProUrgencyFilter(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#0B1F44] bg-white"
-              >
-                <option value="All">{t("All Urgencies")}</option>
-                <option value="emergency">{t("Emergency (Same-day)")}</option>
-                <option value="urgent">{t("Urgent (24–48 hrs)")}</option>
-                <option value="standard">{t("Standard")}</option>
-              </select>
+                onChange={(v) => setProUrgencyFilter(v)}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#0B1F44]"
+                options={[
+                  { value: "All", label: t("All Urgencies") },
+                  { value: "emergency", label: t("Emergency (Same-day)") },
+                  { value: "urgent", label: t("Urgent (24–48 hrs)") },
+                  { value: "standard", label: t("Standard") },
+                ]}
+              />
             </div>
           </div>
 
@@ -778,15 +780,16 @@ export default function HomePage() {
           <div className="flex items-center gap-3 shrink-0">
             <label className="flex items-center gap-2 text-xs font-medium text-slate-500">
               {t("Sort by")}
-              <select
+              <Select
                 value={workerSort}
-                onChange={(e) => setWorkerSort(e.target.value as WorkerSort)}
-                className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0B1F44] focus:outline-none focus:border-blue-600"
-              >
-                <option value="rating">{t("Top rated")}</option>
-                <option value="price_low">{t("Lowest price")}</option>
-                <option value="experience">{t("Most experienced")}</option>
-              </select>
+                onChange={(v) => setWorkerSort(v as WorkerSort)}
+                className="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-[#0B1F44]"
+                options={[
+                  { value: "rating", label: t("Top rated") },
+                  { value: "price_low", label: t("Lowest price") },
+                  { value: "experience", label: t("Most experienced") },
+                ]}
+              />
             </label>
             <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
               {t("Match with a Pro →")}

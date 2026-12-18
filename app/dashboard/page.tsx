@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Select from "@/components/Select";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
@@ -15,6 +16,13 @@ import {
   type HomeAddress,
 } from "@/lib/address";
 import { useLanguage, type Vars } from "@/lib/i18n";
+import {
+  getWorkerRateForTrade,
+  pickAutoSelectWorker,
+  workerOffersTrade,
+  type MatchMode,
+  type WorkerOption,
+} from "@/lib/matching";
 
 interface WorkerSummary {
   id: string;
@@ -122,6 +130,24 @@ function formatTimeAgo(t: (text: string, vars?: Vars) => string, isoDate?: strin
   return t("{n}d ago", { n: Math.floor(diffHours / 24) });
 }
 
+function ProfileLink({
+  href,
+  className,
+  children,
+}: {
+  href: string | null;
+  className: string;
+  children: React.ReactNode;
+}) {
+  return href ? (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  ) : (
+    <div className="space-y-1">{children}</div>
+  );
+}
+
 export default function DashboardPage() {
   const { t, lang } = useLanguage();
   const router = useRouter();
@@ -156,7 +182,11 @@ export default function DashboardPage() {
     property_type: "Apartment / Condo",
     materials_provided: "Pro supplies parts",
     description: "",
+    match_mode: "bidding" as MatchMode,
+    worker_id: "",
   });
+  const [expandedJobIds, setExpandedJobIds] = useState<Set<string>>(new Set());
+  const [verifiedWorkers, setVerifiedWorkers] = useState<WorkerOption[] | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Messaging state
@@ -274,6 +304,15 @@ export default function DashboardPage() {
     };
   }, [router]);
 
+  function toggleExpanded(jobId: string, open?: boolean) {
+    setExpandedJobIds((prev) => {
+      const next = new Set(prev);
+      if (open ?? !next.has(jobId)) next.add(jobId);
+      else next.delete(jobId);
+      return next;
+    });
+  }
+
   function startEditing(job: JobItem) {
     if (editingJobId === job.id) {
       setEditingJobId(null);
@@ -291,7 +330,16 @@ export default function DashboardPage() {
       property_type: job.property_type || "Apartment / Condo",
       materials_provided: job.materials_provided || "Pro supplies parts",
       description: job.description || "",
+      match_mode: (job.match_mode as MatchMode) || "bidding",
+      worker_id: job.assigned_worker_id || "",
     });
+    if (verifiedWorkers === null && supabase) {
+      supabase
+        .from("worker_profiles")
+        .select("*")
+        .eq("is_verified", true)
+        .then(({ data }) => setVerifiedWorkers(data || []));
+    }
   }
 
   async function handleSaveEdit(e: React.FormEvent, jobId: string) {
@@ -308,7 +356,35 @@ export default function DashboardPage() {
       return;
     }
 
+    const job = jobs.find((j) => j.id === jobId);
+    const currentWorkerId = job?.assigned_worker_id || null;
+    const modeChanged = editForm.match_mode !== (job?.match_mode || "bidding");
+    let nextWorkerId = currentWorkerId;
+    if (editForm.match_mode === "search_workers") {
+      if (!editForm.worker_id) {
+        setSavingEdit(false);
+        setStatusBanner(t("Pick a pro for this job, or choose another way to find one."));
+        return;
+      }
+      nextWorkerId = editForm.worker_id;
+    } else if (modeChanged && editForm.match_mode === "auto_select") {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const priority = session?.user?.user_metadata?.auto_select_priority || "experience";
+      nextWorkerId =
+        pickAutoSelectWorker(verifiedWorkers || [], editForm.trade, priority)?.id || null;
+    } else if (modeChanged && editForm.match_mode === "bidding") {
+      nextWorkerId = null;
+    }
+    const assignment =
+      nextWorkerId !== currentWorkerId
+        ? { assigned_worker_id: nextWorkerId, status: nextWorkerId ? "in_progress" : "open" }
+        : {};
+
     const updates = {
+      ...assignment,
+      match_mode: editForm.match_mode,
       title: editForm.title.trim(),
       trade: editForm.trade,
       service_area: editForm.service_area.trim(),
@@ -349,6 +425,8 @@ export default function DashboardPage() {
       setStatusBanner(t("Could not update job: {error}", { error: error.message }));
     } else {
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, ...updates } : j)));
+      const newPro = nextWorkerId && verifiedWorkers?.find((w) => w.id === nextWorkerId);
+      if (newPro) setWorkersById((prev) => ({ ...prev, [newPro.id]: newPro }));
       setEditingJobId(null);
       setStatusBanner(
         addressError
@@ -593,6 +671,7 @@ export default function DashboardPage() {
             title={t("Your Repair Calendar")}
             emptyText="Click today or a future day to post a job for that date."
             onDayClick={(date) => router.push(`/jobs/new?date=${date}`)}
+            onJobClick={(jobId) => toggleExpanded(jobId, true)}
           />
         )}
 
@@ -623,6 +702,7 @@ export default function DashboardPage() {
               const existingReview = reviewsByJob[job.id];
               const isChatOpen = openChatJobId === job.id;
               const isEditing = editingJobId === job.id;
+              const isExpanded = expandedJobIds.has(job.id);
               const isReviewing = reviewingJobId === job.id;
               const thread = messagesByJob[job.id] || [];
               const urg = getUrgencyVisuals(job.urgency);
@@ -633,43 +713,73 @@ export default function DashboardPage() {
                   id={`job-${job.id}`}
                   className={`scroll-mt-24 border rounded-2xl p-5 sm:p-6 space-y-4 bg-white shadow-sm hover:shadow-md transition ${urg.border}`}
                 >
-                  {/* Visual Sticker Top Row */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="bg-[#0B1F44] text-white text-xs font-bold px-3 py-1 rounded-lg">
-                        {t(job.trade)}
-                      </span>
-
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase px-2.5 py-1 rounded-lg border ${urg.badge}`}
-                      >
-                        <span className={`w-2 h-2 rounded-full ${urg.dot}`} />
-                        {t(urg.label)}
-                      </span>
-
-                      <span className="bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold uppercase px-3 py-1 rounded-lg">
-                        {(job.status || "open").replace("_", " ")}
+                  <button
+                    type="button"
+                    onClick={() => toggleExpanded(job.id)}
+                    aria-expanded={isExpanded}
+                    className="w-full text-left space-y-2.5 group"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="bg-[#0B1F44] text-white text-xs font-bold px-3 py-1 rounded-lg">
+                          {t(job.trade)}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase px-2.5 py-1 rounded-lg border ${urg.badge}`}
+                        >
+                          <span className={`w-2 h-2 rounded-full ${urg.dot}`} />
+                          {t(urg.label)}
+                        </span>
+                        <span className="bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold uppercase px-3 py-1 rounded-lg">
+                          {t(!job.status || job.status === "open" ? "pending" : job.status)}
+                        </span>
+                      </div>
+                      <span className="shrink-0 w-8 h-8 rounded-full border border-slate-200 bg-slate-50 flex items-center justify-center text-blue-700 group-hover:border-blue-400 transition">
+                        <svg
+                          viewBox="0 0 20 20"
+                          fill="currentColor"
+                          aria-hidden="true"
+                          className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}
+                        >
+                          <path
+                            fillRule="evenodd"
+                            d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      {assignedPro && (
-                        <span className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-3 py-1 rounded-full">
+                    <h3 className="text-lg font-extrabold text-[#0B1F44] leading-snug">{job.title}</h3>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                      <span>
+                        <span className="font-semibold text-[#0B1F44]">
+                          {formatScheduledDate(job.scheduled_date, lang)}
+                        </span>
+                        {job.preferred_time ? ` · ${t(job.preferred_time)}` : ""}
+                      </span>
+                      {assignedPro ? (
+                        <span className="bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold px-2.5 py-0.5 rounded-full">
                           {t("Assigned:")}{" "}{assignedPro.full_name}
                         </span>
+                      ) : (
+                        <span className="font-semibold text-blue-800">
+                          {jobBids.length === 0
+                            ? t("No quotes yet")
+                            : jobBids.length === 1
+                            ? t("1 quote")
+                            : t("{n} quotes", { n: jobBids.length })}
+                        </span>
                       )}
-                      <span className="text-xs font-medium text-slate-400">
+                      <span className="text-slate-400">
                         {t("Posted")}{" "}{formatTimeAgo(t, job.created_at)}
                       </span>
                     </div>
-                  </div>
+                  </button>
 
-                  {/* Title */}
-                  <div>
-                    <h3 className="text-lg font-extrabold text-[#0B1F44] leading-snug">
-                      {job.title}
-                    </h3>
-                  </div>
+                  {isExpanded && (
+                    <>
 
                   {!isEditing && jobAddresses[job.id] && (
                     <p className="text-xs text-slate-600">
@@ -746,17 +856,12 @@ export default function DashboardPage() {
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
                             {t("Trade")}
                           </label>
-                          <select
+                          <Select
                             value={editForm.trade}
-                            onChange={(e) => setEditForm({ ...editForm, trade: e.target.value })}
-                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
-                          >
-                            {ALL_TRADES.map((tradeName) => (
-                              <option key={tradeName} value={tradeName}>
-                                {t(tradeName)}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(v) => setEditForm({ ...editForm, trade: v })}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                            options={ALL_TRADES.map((tradeName) => ({ value: tradeName, label: t(tradeName) }))}
+                          />
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
@@ -794,15 +899,16 @@ export default function DashboardPage() {
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
                             {t("Urgency")}
                           </label>
-                          <select
+                          <Select
                             value={editForm.urgency}
-                            onChange={(e) => setEditForm({ ...editForm, urgency: e.target.value })}
-                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
-                          >
-                            <option value="standard">{t("Standard (Within a week)")}</option>
-                            <option value="urgent">{t("Urgent (Within 24–48 hours)")}</option>
-                            <option value="emergency">{t("Emergency (Same-day / Immediate)")}</option>
-                          </select>
+                            onChange={(v) => setEditForm({ ...editForm, urgency: v })}
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                            options={[
+                              { value: "standard", label: t("Standard (Within a week)") },
+                              { value: "urgent", label: t("Urgent (Within 24–48 hours)") },
+                              { value: "emergency", label: t("Emergency (Same-day / Immediate)") },
+                            ]}
+                          />
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
@@ -819,23 +925,18 @@ export default function DashboardPage() {
                               aria-label={t("Preferred date")}
                               className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
                             />
-                            <select
+                            <Select
                               value={editForm.preferred_time}
-                              onChange={(e) =>
-                                setEditForm({ ...editForm, preferred_time: e.target.value })
+                              onChange={(v) =>
+                                setEditForm({ ...editForm, preferred_time: v })
                               }
                               aria-label={t("Preferred time window")}
-                              className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm text-[#0B1F44]"
-                            >
-                              {(TIME_WINDOWS.includes(editForm.preferred_time) || !editForm.preferred_time
+                              className="flex-1 min-w-0 rounded-xl border border-slate-300 px-2 py-2 text-sm text-[#0B1F44]"
+                              options={(TIME_WINDOWS.includes(editForm.preferred_time) || !editForm.preferred_time
                                 ? TIME_WINDOWS
                                 : [editForm.preferred_time, ...TIME_WINDOWS]
-                              ).map((w) => (
-                                <option key={w} value={w}>
-                                  {w}
-                                </option>
-                              ))}
-                            </select>
+                              ).map((w) => ({ value: w, label: t(w) }))}
+                            />
                           </div>
                         </div>
                       </div>
@@ -845,35 +946,119 @@ export default function DashboardPage() {
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
                             {t("Property Type")}
                           </label>
-                          <select
+                          <Select
                             value={editForm.property_type}
-                            onChange={(e) =>
-                              setEditForm({ ...editForm, property_type: e.target.value })
+                            onChange={(v) =>
+                              setEditForm({ ...editForm, property_type: v })
                             }
-                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
-                          >
-                            <option value="Apartment / Condo">{t("Apartment / Condo")}</option>
-                            <option value="Private House">{t("Private House")}</option>
-                            <option value="Office / Commercial">{t("Office / Commercial")}</option>
-                          </select>
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                            options={[
+                              { value: "Apartment / Condo", label: t("Apartment / Condo") },
+                              { value: "Private House", label: t("Private House") },
+                              { value: "Office / Commercial", label: t("Office / Commercial") },
+                            ]}
+                          />
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
                             {t("Parts & Materials")}
                           </label>
-                          <select
+                          <Select
                             value={editForm.materials_provided}
-                            onChange={(e) =>
-                              setEditForm({ ...editForm, materials_provided: e.target.value })
+                            onChange={(v) =>
+                              setEditForm({ ...editForm, materials_provided: v })
                             }
-                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
-                          >
-                            <option value="Pro supplies parts">{t("Pro supplies parts")}</option>
-                            <option value="I already have the parts">{t("I already have the parts")}</option>
-                            <option value="Need pro advice first">{t("Need pro advice first")}</option>
-                          </select>
+                            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                            options={[
+                              { value: "Pro supplies parts", label: t("Pro supplies parts") },
+                              { value: "I already have the parts", label: t("I already have the parts") },
+                              { value: "Need pro advice first", label: t("Need pro advice first") },
+                            ]}
+                          />
                         </div>
                       </div>
+
+                      {job.status !== "completed" && (
+                        <div className="space-y-2">
+                          <label className="block text-xs font-semibold text-[#0B1F44]">
+                            {t("How would you like to find a pro?")}
+                          </label>
+                          <div className="grid grid-cols-3 gap-2">
+                            {(
+                              [
+                                ["auto_select", "Auto-Select a Pro"],
+                                ["search_workers", "Search Workers"],
+                                ["bidding", "Have Workers Bid"],
+                              ] as const
+                            ).map(([mode, label]) => (
+                              <button
+                                key={mode}
+                                type="button"
+                                aria-pressed={editForm.match_mode === mode}
+                                onClick={() => setEditForm({ ...editForm, match_mode: mode })}
+                                className={`rounded-xl border px-2 py-2 text-xs font-bold transition ${
+                                  editForm.match_mode === mode
+                                    ? "bg-blue-50 border-blue-700 ring-1 ring-blue-700 text-[#0B1F44]"
+                                    : "bg-white border-slate-300 text-slate-600 hover:border-blue-400"
+                                }`}
+                              >
+                                {t(label)}
+                              </button>
+                            ))}
+                          </div>
+                          {editForm.match_mode === "search_workers" &&
+                            (verifiedWorkers === null ? (
+                              <p className="text-xs text-slate-500">{t("Loading pros...")}</p>
+                            ) : (
+                              (() => {
+                                const pros = verifiedWorkers.filter(
+                                  (w) => workerOffersTrade(w, editForm.trade) || w.id === editForm.worker_id
+                                );
+                                return pros.length === 0 ? (
+                                  <p className="text-xs text-slate-500">
+                                    {t("No verified {trade} pros yet. Try letting pros bid.", {
+                                      trade: t(editForm.trade),
+                                    })}
+                                  </p>
+                                ) : (
+                                  <Select
+                                    value={editForm.worker_id}
+                                    onChange={(v) => setEditForm({ ...editForm, worker_id: v })}
+                                    aria-label={t("Choose a pro")}
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44]"
+                                    options={[
+                                      ...(editForm.worker_id ? [] : [{ value: "", label: t("Choose a pro") }]),
+                                      ...pros.map((w) => ({
+                                        value: w.id,
+                                        label: `${w.full_name} · $${getWorkerRateForTrade(w, editForm.trade)}/${t("hr")}${
+                                          Number(w.review_count || 0) > 0
+                                            ? ` · ★ ${Number(w.average_rating || 0).toFixed(1)}`
+                                            : ""
+                                        }`,
+                                      })),
+                                    ]}
+                                  />
+                                );
+                              })()
+                            ))}
+                          {editForm.match_mode === "auto_select" &&
+                            editForm.match_mode !== (job.match_mode || "bidding") && (
+                              <p className="text-xs text-slate-500">
+                                {t("We'll match the best pro using your Auto-Select priority when you save.")}
+                              </p>
+                            )}
+                          {assignedPro &&
+                            (editForm.match_mode !== (job.match_mode || "bidding") ||
+                              (editForm.match_mode === "search_workers" &&
+                                editForm.worker_id !== job.assigned_worker_id)) && (
+                              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                {t("Saving this change removes {name} from this job.", {
+                                  name: assignedPro.full_name,
+                                })}
+                              </p>
+                            )}
+                        </div>
+                      )}
 
                       <div>
                         <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
@@ -1035,10 +1220,15 @@ export default function DashboardPage() {
                                       : "bg-slate-50 border-slate-200"
                                   }`}
                                 >
-                                  <div className="space-y-1">
+                                  <ProfileLink
+                                    href={bid.worker ? `/workers/${bid.worker_id}` : null}
+                                    className="group/pro block space-y-1 rounded-lg -m-1 p-1 hover:bg-white/70 transition"
+                                  >
                                     <div className="flex flex-wrap items-center gap-2">
                                       <span className="font-bold text-sm text-[#0B1F44]">
-                                        {bid.worker?.full_name || t("Local Tradesperson")}
+                                        <span className="group-hover/pro:underline">
+                                          {bid.worker?.full_name || t("Local Tradesperson")}
+                                        </span>
                                       </span>
                                       {bid.worker?.is_verified && (
                                         <span className="text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
@@ -1052,7 +1242,12 @@ export default function DashboardPage() {
                                       )}
                                     </div>
                                     <p className="text-sm text-slate-600">{bid.note}</p>
-                                  </div>
+                                    {bid.worker && (
+                                      <p className="text-xs font-semibold text-blue-700">
+                                        {t("View profile, ratings & reviews")} →
+                                      </p>
+                                    )}
+                                  </ProfileLink>
 
                                   <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200">
                                     <div className="text-left sm:text-right">
@@ -1188,6 +1383,8 @@ export default function DashboardPage() {
                         </button>
                       </form>
                     </div>
+                  )}
+                    </>
                   )}
                 </div>
               );

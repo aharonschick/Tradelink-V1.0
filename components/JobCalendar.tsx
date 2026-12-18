@@ -29,11 +29,13 @@ export default function JobCalendar({
   title = "Calendar",
   emptyText = "No scheduled jobs yet.",
   onDayClick,
+  onJobClick,
 }: {
   jobs: CalendarJob[];
   title?: string;
   emptyText?: string;
   onDayClick?: (isoDate: string) => void;
+  onJobClick?: (jobId: string) => void;
 }) {
   const { t, lang } = useLanguage();
   const weekdays = useMemo(
@@ -75,6 +77,7 @@ export default function JobCalendar({
   }
 
   function scrollToJob(jobId: string) {
+    onJobClick?.(jobId);
     document.getElementById(`job-${jobId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
