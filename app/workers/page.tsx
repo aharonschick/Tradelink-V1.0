@@ -422,6 +422,21 @@ export default function WorkersPortalPage() {
     }
   }
 
+  useEffect(() => {
+    function openJobFromHash() {
+      const match = window.location.hash.match(/^#job-(.+)$/);
+      if (!match) return;
+      const jobId = match[1];
+      window.setTimeout(() => {
+        document.getElementById(`job-${jobId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 50);
+    }
+    if (jobs.length > 0) openJobFromHash();
+    window.addEventListener("hashchange", openJobFromHash);
+    return () => window.removeEventListener("hashchange", openJobFromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobs.length]);
+
   async function toggleMessages(jobId: string) {
     if (openChatJobId === jobId) {
       setOpenChatJobId(null);
