@@ -12,6 +12,18 @@ type PushRequest = {
   is_pro: boolean;
 };
 
+// Only browser push services; anything else in the table is never contacted.
+const PUSH_HOSTS = /(^|\.)(googleapis\.com|google\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
+
+function isPushServiceUrl(endpoint: string) {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && PUSH_HOSTS.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function secretMatches(given: string | null, expected: string) {
   const a = Buffer.from(given || "");
   const b = Buffer.from(expected);
@@ -40,7 +52,7 @@ export async function POST(req: Request) {
   const gone: string[] = [];
   let sent = 0;
   await Promise.all(
-    (subscriptions || []).map(async (s) => {
+    (subscriptions || []).filter((s) => isPushServiceUrl(s.endpoint)).map(async (s) => {
       const body = notificationText(notification, s.lang === "es" ? "es" : "en");
       try {
         await webpush.sendNotification(
