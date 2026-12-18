@@ -754,7 +754,10 @@ export default function DashboardPage() {
                 ? jobMessages.filter((m) => m.worker_id === activePro.id)
                 : [];
               const canMessageActivePro =
-                !!activePro && (!job.assigned_worker_id || activePro.id === job.assigned_worker_id);
+                !!activePro &&
+                (!job.assigned_worker_id ||
+                  job.status === "open" ||
+                  activePro.id === job.assigned_worker_id);
               const urg = getUrgencyVisuals(job.urgency);
 
               return (
