@@ -44,7 +44,11 @@ self.addEventListener("notificationclick", (event) => {
   const url = new URL(event.notification.data?.url || "/", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-      const existing = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      // Only reuse a tab already on the dashboard/pro portal so drafts elsewhere aren't lost.
+      const existing = windows.find((w) => {
+        const u = new URL(w.url);
+        return u.origin === self.location.origin && (u.pathname === "/dashboard" || u.pathname === "/workers");
+      });
       if (existing) return existing.navigate(url).then((w) => (w || existing).focus());
       return self.clients.openWindow(url);
     })
