@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import Link from "next/link";
 import { useLanguage } from "@/lib/i18n";
+import { notificationText } from "@/lib/notificationText";
 
 type NotificationRow = {
   id: string;
@@ -13,16 +15,6 @@ type NotificationRow = {
   actor_name: string | null;
   read_at: string | null;
   created_at: string;
-};
-
-const MESSAGES: Record<string, string> = {
-  new_quote: "{name} sent a quote for “{job}”",
-  new_message: "New message from {name} about “{job}”",
-  hired: "You were hired for “{job}”",
-  removed: "You're no longer assigned to “{job}”",
-  completed: "“{job}” was marked as completed",
-  job_updated: "The homeowner updated “{job}”",
-  job_cancelled: "The homeowner cancelled “{job}”",
 };
 
 const POLL_MS = 30000;
@@ -169,10 +161,7 @@ export default function NotificationBell({ isPro }: { isPro: boolean }) {
                     />
                     <span className="flex-1">
                       <span className="block text-xs text-[#0B1F44]">
-                        {t(MESSAGES[n.type] || "Update on “{job}”", {
-                          name: n.actor_name || t("Someone"),
-                          job: n.job_title || t("your job"),
-                        })}
+                        {notificationText(n, lang)}
                       </span>
                       <span className="block text-[11px] text-slate-500 mt-0.5">
                         {timeAgo(n.created_at, lang)}
@@ -183,6 +172,13 @@ export default function NotificationBell({ isPro }: { isPro: boolean }) {
               ))}
             </ul>
           )}
+          <Link
+            href="/settings#app"
+            onClick={() => setOpen(false)}
+            className="block border-t border-slate-100 px-4 py-2.5 text-center text-xs font-semibold text-blue-700 hover:bg-blue-50"
+          >
+            {t("Get alerts on your phone")}
+          </Link>
         </div>
       )}
     </div>

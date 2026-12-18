@@ -6,6 +6,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import AddressFields from "@/components/AddressFields";
 import { EMPTY_ADDRESS, cleanAddress, isValidPhone, readHomeAddress, type HomeAddress } from "@/lib/address";
 import { useLanguage } from "@/lib/i18n";
+import { disablePush } from "@/lib/push";
 
 export default function ProfilePage() {
   const { t } = useLanguage();
@@ -109,6 +110,7 @@ export default function ProfilePage() {
       return;
     }
 
+    await disablePush().catch(() => {});
     await supabase.auth.signOut();
     router.push("/");
     router.refresh();

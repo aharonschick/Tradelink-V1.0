@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import BobChat from "@/components/BobChat";
+import { disablePush } from "@/lib/push";
 import NotificationBell from "@/components/NotificationBell";
 import { useLanguage } from "@/lib/i18n";
 
@@ -86,6 +87,7 @@ export default function LayoutShell({
 
   async function handleSignOut() {
     if (supabase) {
+      await disablePush().catch(() => {});
       await supabase.auth.signOut();
     }
     lastSyncedUserId.current = null;
