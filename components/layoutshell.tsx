@@ -5,12 +5,14 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import BobChat from "@/components/BobChat";
+import { useLanguage } from "@/lib/i18n";
 
 export default function LayoutShell({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -109,7 +111,7 @@ export default function LayoutShell({
           <Link href="/" className="flex items-center focus:outline-none py-1">
             <img
               src="/logo.png"
-              alt="tradelink"
+              alt={t("tradelink")}
               className="h-16 w-auto object-contain mix-blend-multiply"
             />
           </Link>
@@ -119,19 +121,19 @@ export default function LayoutShell({
             {isPro ? (
               <>
                 <Link href="/" className={navLinkClass("/")}>
-                  Job Board
+                  {t("Job Board")}
                 </Link>
                 <Link href="/workers" className={navLinkClass("/workers")}>
-                  My Pro Portal
+                  {t("My Pro Portal")}
                 </Link>
               </>
             ) : (
               <>
                 <Link href="/dashboard" className={navLinkClass("/dashboard")}>
-                  Dashboard
+                  {t("Dashboard")}
                 </Link>
                 <Link href="/workers" className={navLinkClass("/workers")}>
-                  Pro Portal
+                  {t("Pro Portal")}
                 </Link>
               </>
             )}
@@ -143,7 +145,7 @@ export default function LayoutShell({
                   onClick={() => setAccountMenuOpen(!accountMenuOpen)}
                   className="bg-[#0B1F44] text-white px-5 py-2.5 rounded-lg hover:bg-blue-800 transition shadow-sm font-semibold inline-flex items-center gap-2"
                 >
-                  <span>My Account</span>
+                  <span>{t("My Account")}</span>
                   <svg
                     className={`w-4 h-4 transition-transform ${
                       accountMenuOpen ? "rotate-180" : ""
@@ -170,7 +172,7 @@ export default function LayoutShell({
                           onClick={() => setAccountMenuOpen(false)}
                           className="block px-4 py-2.5 text-blue-700 hover:bg-blue-50 font-bold transition"
                         >
-                          Admin Console
+                          {t("Admin Console")}
                         </Link>
                         <div className="my-1 border-t border-slate-200" />
                       </>
@@ -180,21 +182,21 @@ export default function LayoutShell({
                       onClick={() => setAccountMenuOpen(false)}
                       className="block px-4 py-2.5 text-[#0B1F44] hover:bg-blue-50 font-medium transition"
                     >
-                      Profile
+                      {t("Profile")}
                     </Link>
                     <Link
                       href="/settings"
                       onClick={() => setAccountMenuOpen(false)}
                       className="block px-4 py-2.5 text-[#0B1F44] hover:bg-blue-50 font-medium transition"
                     >
-                      Settings
+                      {t("Settings")}
                     </Link>
                     <Link
                       href="/contact"
                       onClick={() => setAccountMenuOpen(false)}
                       className="block px-4 py-2.5 text-[#0B1F44] hover:bg-blue-50 font-medium transition"
                     >
-                      Contact Us
+                      {t("Contact Us")}
                     </Link>
                     <div className="my-1 border-t border-slate-200" />
                     <button
@@ -202,7 +204,7 @@ export default function LayoutShell({
                       onClick={handleSignOut}
                       className="w-full text-left px-4 py-2.5 text-red-700 hover:bg-red-50 font-semibold transition"
                     >
-                      Sign Out
+                      {t("Sign Out")}
                     </button>
                   </div>
                 )}
@@ -212,7 +214,7 @@ export default function LayoutShell({
                 href="/login"
                 className="ml-2 bg-[#0B1F44] text-white px-5 py-2.5 rounded-lg hover:bg-blue-800 transition shadow-sm font-semibold"
               >
-                Create an Account
+                {t("Create an Account")}
               </Link>
             )}
           </nav>
@@ -222,7 +224,7 @@ export default function LayoutShell({
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="md:hidden p-2 rounded-lg text-[#0B1F44] hover:bg-black/5 border border-slate-300"
-            aria-label="Toggle navigation menu"
+            aria-label={t("Toggle navigation menu")}
           >
             {mobileMenuOpen ? (
               <svg
@@ -266,14 +268,14 @@ export default function LayoutShell({
                   onClick={() => setMobileMenuOpen(false)}
                   className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
                 >
-                  Job Board
+                  {t("Job Board")}
                 </Link>
                 <Link
                   href="/workers"
                   onClick={() => setMobileMenuOpen(false)}
                   className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
                 >
-                  My Pro Portal
+                  {t("My Pro Portal")}
                 </Link>
               </>
             ) : (
@@ -283,14 +285,14 @@ export default function LayoutShell({
                   onClick={() => setMobileMenuOpen(false)}
                   className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
                 >
-                  Dashboard
+                  {t("Dashboard")}
                 </Link>
                 <Link
                   href="/workers"
                   onClick={() => setMobileMenuOpen(false)}
                   className="block px-3 py-2 rounded-lg text-slate-700 hover:bg-black/5 hover:text-[#0B1F44] font-medium"
                 >
-                  Pro Portal
+                  {t("Pro Portal")}
                 </Link>
               </>
             )}
@@ -298,7 +300,7 @@ export default function LayoutShell({
             {isLoggedIn ? (
               <div className="pt-2 mt-2 border-t border-slate-300 space-y-1">
                 <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  My Account
+                  {t("My Account")}
                 </p>
                 {isAdmin && (
                   <Link
@@ -306,7 +308,7 @@ export default function LayoutShell({
                     onClick={() => setMobileMenuOpen(false)}
                     className="block px-3 py-2 rounded-lg text-blue-700 hover:bg-blue-50 font-bold"
                   >
-                    Admin Console
+                    {t("Admin Console")}
                   </Link>
                 )}
                 <Link
@@ -314,28 +316,28 @@ export default function LayoutShell({
                   onClick={() => setMobileMenuOpen(false)}
                   className="block px-3 py-2 rounded-lg text-[#0B1F44] hover:bg-black/5 font-medium"
                 >
-                  Profile
+                  {t("Profile")}
                 </Link>
                 <Link
                   href="/settings"
                   onClick={() => setMobileMenuOpen(false)}
                   className="block px-3 py-2 rounded-lg text-[#0B1F44] hover:bg-black/5 font-medium"
                 >
-                  Settings
+                  {t("Settings")}
                 </Link>
                 <Link
                   href="/contact"
                   onClick={() => setMobileMenuOpen(false)}
                   className="block px-3 py-2 rounded-lg text-[#0B1F44] hover:bg-black/5 font-medium"
                 >
-                  Contact Us
+                  {t("Contact Us")}
                 </Link>
                 <button
                   type="button"
                   onClick={handleSignOut}
                   className="block w-full text-left px-3 py-2 rounded-lg text-red-700 hover:bg-red-50 font-semibold"
                 >
-                  Sign Out
+                  {t("Sign Out")}
                 </button>
               </div>
             ) : (
@@ -344,7 +346,7 @@ export default function LayoutShell({
                 onClick={() => setMobileMenuOpen(false)}
                 className="block w-full text-center bg-[#0B1F44] text-white px-4 py-2.5 rounded-lg hover:bg-blue-800 font-semibold mt-2"
               >
-                Create an Account
+                {t("Create an Account")}
               </Link>
             )}
           </div>
@@ -359,25 +361,24 @@ export default function LayoutShell({
           <div className="flex items-center gap-3">
             <img
               src="/logo.png"
-              alt="tradelink"
+              alt={t("tradelink")}
               className="h-11 w-auto object-contain mix-blend-multiply"
             />
             <p className="text-xs text-slate-600">
-              Verified local trades &bull; General service areas only for your
-              privacy
+              {t("Verified local trades • General service areas only for your privacy")}
             </p>
           </div>
           <div className="flex items-center gap-6 text-xs font-medium text-slate-700">
             {isPro ? (
               <>
                 <Link href="/" className="hover:text-[#0B1F44] transition">
-                  Job Board
+                  {t("Job Board")}
                 </Link>
                 <Link
                   href="/workers"
                   className="hover:text-[#0B1F44] transition"
                 >
-                  My Pro Portal
+                  {t("My Pro Portal")}
                 </Link>
               </>
             ) : (
@@ -386,24 +387,24 @@ export default function LayoutShell({
                   href="/jobs/new"
                   className="hover:text-[#0B1F44] transition"
                 >
-                  Find Help
+                  {t("Find Help")}
                 </Link>
                 <Link
                   href="/dashboard"
                   className="hover:text-[#0B1F44] transition"
                 >
-                  Dashboard
+                  {t("Dashboard")}
                 </Link>
                 <Link
                   href="/workers"
                   className="hover:text-[#0B1F44] transition"
                 >
-                  Pro Portal
+                  {t("Pro Portal")}
                 </Link>
               </>
             )}
             <Link href="/contact" className="hover:text-[#0B1F44] transition">
-              Contact Us
+              {t("Contact Us")}
             </Link>
           </div>
         </div>

@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import AddressFields from "@/components/AddressFields";
 import { EMPTY_ADDRESS, cleanAddress, type HomeAddress } from "@/lib/address";
+import { useLanguage } from "@/lib/i18n";
 
 export default function LoginPage() {
+  const { t } = useLanguage();
   const router = useRouter();
   const [mode, setMode] = useState<"signup" | "signin">("signup");
   const [accountRole, setAccountRole] = useState<"homeowner" | "worker">("homeowner");
@@ -24,7 +26,7 @@ export default function LoginPage() {
     if (!isSupabaseConfigured || !supabase) {
       setMessage({
         type: "error",
-        text: "Supabase is not configured yet. Add your environment variables in Vercel.",
+        text: t("Supabase is not configured yet. Add your environment variables in Vercel."),
       });
       return;
     }
@@ -62,7 +64,7 @@ export default function LoginPage() {
       } else {
         setMessage({
           type: "success",
-          text: "Account created! Please check your email to confirm your address, then sign in.",
+          text: t("Account created! Please check your email to confirm your address, then sign in."),
         });
       }
     } else {
@@ -89,12 +91,12 @@ export default function LoginPage() {
       <div className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
         <div className="text-center space-y-1">
           <h1 className="text-2xl font-extrabold text-[#0B1F44]">
-            {mode === "signup" ? "Create your TradeLink account" : "Welcome back"}
+            {mode === "signup" ? t("Create your TradeLink account") : t("Welcome back")}
           </h1>
           <p className="text-xs text-slate-500">
             {mode === "signup"
-              ? "Hire verified local pros or apply as a tradesperson."
-              : "Sign in to manage your repair jobs, quotes, and messages."}
+              ? t("Hire verified local pros or apply as a tradesperson.")
+              : t("Sign in to manage your repair jobs, quotes, and messages.")}
           </p>
         </div>
 
@@ -112,7 +114,7 @@ export default function LoginPage() {
                 : "text-slate-600 hover:text-[#0B1F44]"
             }`}
           >
-            Create Account
+            {t("Create Account")}
           </button>
           <button
             type="button"
@@ -126,7 +128,7 @@ export default function LoginPage() {
                 : "text-slate-600 hover:text-[#0B1F44]"
             }`}
           >
-            Sign In
+            {t("Sign In")}
           </button>
         </div>
 
@@ -134,7 +136,7 @@ export default function LoginPage() {
           {mode === "signup" && (
             <>
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#0B1F44]">I am joining as a:</label>
+                <label className="block text-xs font-semibold text-[#0B1F44]">{t("I am joining as a:")}</label>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -145,8 +147,8 @@ export default function LoginPage() {
                         : "bg-white border-slate-300 hover:border-blue-400"
                     }`}
                   >
-                    <p className="text-xs font-bold text-[#0B1F44]">Homeowner</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">I need repairs done</p>
+                    <p className="text-xs font-bold text-[#0B1F44]">{t("Homeowner")}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{t("I need repairs done")}</p>
                   </button>
 
                   <button
@@ -158,34 +160,34 @@ export default function LoginPage() {
                         : "bg-white border-slate-300 hover:border-blue-400"
                     }`}
                   >
-                    <p className="text-xs font-bold text-[#0B1F44]">Tradesperson / Pro</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">I offer trade services</p>
+                    <p className="text-xs font-bold text-[#0B1F44]">{t("Tradesperson / Pro")}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{t("I offer trade services")}</p>
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Full Name</label>
+                <label className="block text-xs font-semibold text-[#0B1F44] mb-1">{t("Full Name")}</label>
                 <input
                   required
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g., David Cohen"
+                  placeholder={t("e.g., David Cohen")}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
                 />
               </div>
 
               {accountRole === "homeowner" && (
                 <div>
-                  <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Home Address</label>
+                  <label className="block text-xs font-semibold text-[#0B1F44] mb-1">{t("Home Address")}</label>
                   <AddressFields
                     value={homeAddress}
                     onChange={setHomeAddress}
                     inputClassName="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
                   />
                   <p className="text-[11px] text-slate-500 mt-1">
-                    Kept private. We fill it in when you post a job and only share it with the pro you hire.
+                    {t("Kept private. We fill it in when you post a job and only share it with the pro you hire.")}
                   </p>
                 </div>
               )}
@@ -193,26 +195,26 @@ export default function LoginPage() {
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Email</label>
+            <label className="block text-xs font-semibold text-[#0B1F44] mb-1">{t("Email")}</label>
             <input
               required
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder={t("you@example.com")}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#0B1F44] mb-1">Password</label>
+            <label className="block text-xs font-semibold text-[#0B1F44] mb-1">{t("Password")}</label>
             <input
               required
               type="password"
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 6 characters"
+              placeholder={t("Minimum 6 characters")}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
           </div>
@@ -235,12 +237,12 @@ export default function LoginPage() {
             className="w-full bg-[#0B1F44] text-white font-semibold py-3 rounded-xl hover:bg-blue-800 transition shadow-sm disabled:opacity-60 text-sm"
           >
             {loading
-              ? "Please wait..."
+              ? t("Please wait...")
               : mode === "signup"
               ? accountRole === "worker"
-                ? "Continue to Pro Application \u2192"
-                : "Create Homeowner Account"
-              : "Sign In"}
+                ? t("Continue to Pro Application \u2192")
+                : t("Create Homeowner Account")
+              : t("Sign In")}
           </button>
         </form>
       </div>

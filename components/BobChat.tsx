@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { useLanguage } from "@/lib/i18n";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -10,6 +11,7 @@ const GREETING = "Hi, I'm Bob! Tell me what needs fixing or what you need help w
 const MAX_HISTORY = 20;
 
 export default function BobChat() {
+  const { t, lang } = useLanguage();
   const [open, setOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -56,16 +58,16 @@ export default function BobChat() {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ messages: next }),
+        body: JSON.stringify({ messages: next, lang }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || typeof data.reply !== "string") {
-        setError(data.error || "Bob couldn't answer right now. Please try again.");
+        setError(data.error || t("Bob couldn't answer right now. Please try again."));
         return;
       }
       setMessages((prev) => [...prev, { role: "assistant", content: data.reply }]);
     } catch {
-      setError("Bob couldn't answer right now. Please try again.");
+      setError(t("Bob couldn't answer right now. Please try again."));
     } finally {
       setSending(false);
     }
@@ -76,19 +78,19 @@ export default function BobChat() {
       {open && (
         <div
           role="dialog"
-          aria-label="Chat with Bob"
+          aria-label={t("Chat with Bob")}
           className="w-[calc(100vw-2rem)] sm:w-[360px] h-[min(520px,calc(100vh-7rem))] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           <div className="flex items-center gap-3 px-4 py-3 bg-[#0B1F44] text-white">
             <img src="/bob-avatar.webp" alt="" className="w-9 h-9 rounded-full bg-blue-100" />
             <div className="flex-1 min-w-0">
-              <p className="font-bold text-sm leading-tight">Bob</p>
-              <p className="text-xs text-blue-200 leading-tight">TradeLink assistant</p>
+              <p className="font-bold text-sm leading-tight">{t("Bob")}</p>
+              <p className="text-xs text-blue-200 leading-tight">{t("TradeLink assistant")}</p>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Close chat"
+              aria-label={t("Close chat")}
               className="p-1.5 rounded-lg hover:bg-white/10"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -98,7 +100,7 @@ export default function BobChat() {
           </div>
 
           <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-slate-50">
-            <Bubble role="assistant" content={GREETING} />
+            <Bubble role="assistant" content={t(GREETING)} />
             {messages.map((m, i) => (
               <Bubble key={i} role={m.role} content={m.content} />
             ))}
@@ -126,7 +128,7 @@ export default function BobChat() {
                 }}
                 rows={1}
                 maxLength={2000}
-                placeholder="Ask Bob anything..."
+                placeholder={t("Ask Bob anything...")}
                 className="flex-1 resize-none max-h-28 text-sm border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
               <button
@@ -134,7 +136,7 @@ export default function BobChat() {
                 disabled={!input.trim() || sending}
                 className="bg-[#0B1F44] text-white text-sm font-semibold px-4 py-2 rounded-xl hover:bg-blue-800 disabled:opacity-40 transition"
               >
-                Send
+                {t("Send")}
               </button>
             </form>
           ) : (
@@ -144,7 +146,7 @@ export default function BobChat() {
                 onClick={() => setOpen(false)}
                 className="block text-center bg-[#0B1F44] text-white text-sm font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-800 transition"
               >
-                Sign in to chat with Bob
+                {t("Sign in to chat with Bob")}
               </Link>
             </div>
           )}
@@ -158,13 +160,13 @@ export default function BobChat() {
             onClick={() => setOpen(true)}
             className="relative mb-3 bg-white border border-slate-200 text-[#0B1F44] text-sm font-semibold px-4 py-2 rounded-2xl rounded-br-sm shadow-lg hover:bg-blue-50 transition"
           >
-            How can I help you?
+            {t("How can I help you?")}
           </button>
         )}
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          aria-label={open ? "Close chat with Bob" : "Chat with Bob"}
+          aria-label={open ? t("Close chat with Bob") : t("Chat with Bob")}
           aria-expanded={open}
           className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-blue-100 border-2 border-white shadow-xl ring-1 ring-slate-200 overflow-hidden hover:scale-105 transition"
         >

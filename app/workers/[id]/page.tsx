@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { DEMO_WORKERS } from "@/lib/demoData";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { useLanguage } from "@/lib/i18n";
 
 type TradeRate = {
   trade: string;
@@ -35,6 +36,7 @@ type ReviewItem = {
 };
 
 export default function WorkerDetailPage() {
+  const { t } = useLanguage();
   const params = useParams();
   const workerId = typeof params?.id === "string" ? params.id : "";
 
@@ -91,7 +93,7 @@ export default function WorkerDetailPage() {
   if (loading) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
-        Loading pro profile &amp; reviews...
+        {t("Loading pro profile & reviews...")}
       </div>
     );
   }
@@ -99,13 +101,13 @@ export default function WorkerDetailPage() {
   if (!worker) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-12 text-center space-y-4">
-        <h1 className="text-2xl font-bold text-[#0B1F44]">Tradesperson Not Found</h1>
-        <p className="text-sm text-slate-600">This pro profile may no longer be available.</p>
+        <h1 className="text-2xl font-bold text-[#0B1F44]">{t("Tradesperson Not Found")}</h1>
+        <p className="text-sm text-slate-600">{t("This pro profile may no longer be available.")}</p>
         <Link
           href="/"
           className="inline-block bg-[#0B1F44] text-white text-sm font-semibold px-5 py-2.5 rounded-xl"
         >
-          &larr; Back to Home
+          {t("← Back to Home")}
         </Link>
       </div>
     );
@@ -126,7 +128,7 @@ export default function WorkerDetailPage() {
     <div className="max-w-4xl mx-auto px-4 py-10 space-y-8">
       <div>
         <Link href="/" className="text-sm font-semibold text-blue-700 hover:underline">
-          &larr; Back to All Pros
+          {t("← Back to All Pros")}
         </Link>
       </div>
 
@@ -153,17 +155,17 @@ export default function WorkerDetailPage() {
                 </h1>
                 {worker.is_verified !== false && (
                   <span className="text-xs font-bold bg-blue-50 border border-blue-200 text-blue-700 px-2.5 py-0.5 rounded-full">
-                    Verified Pro
+                    {t("Verified Pro")}
                   </span>
                 )}
               </div>
 
               <p className="text-sm text-slate-600">
-                Location: <strong>{worker.service_area}</strong> &bull;{" "}
-                <strong>{worker.years_experience}</strong> yrs experience
+                {t("Location:")}{" "}<strong>{worker.service_area}</strong>{" "}{t("•")}{" "}
+                <strong>{worker.years_experience}</strong>{" "}{t("yrs experience")}
               </p>
               <p className="text-xs text-slate-500">
-                Languages: <strong className="text-slate-700">{worker.languages || "English, Hebrew"}</strong>
+                {t("Languages:")}{" "}<strong className="text-slate-700">{worker.languages || "English, Hebrew"}</strong>
               </p>
             </div>
           </div>
@@ -178,13 +180,13 @@ export default function WorkerDetailPage() {
                   <span className="text-xs font-normal text-slate-500">/ 5</span>
                 </div>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Based on {totalReviews} {totalReviews === 1 ? "review" : "reviews"}
+                  {t("Based on")}{" "}{totalReviews} {totalReviews === 1 ? t("review") : t("reviews")}
                 </p>
               </>
             ) : (
               <>
-                <p className="text-sm font-bold text-[#0B1F44]">No Reviews Yet</p>
-                <p className="text-xs text-slate-500 mt-0.5">Verified TradeLink Pro</p>
+                <p className="text-sm font-bold text-[#0B1F44]">{t("No Reviews Yet")}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{t("Verified TradeLink Pro")}</p>
               </>
             )}
           </div>
@@ -193,7 +195,7 @@ export default function WorkerDetailPage() {
         {/* Bio */}
         {worker.bio && (
           <div className="pt-4 border-t border-slate-200 space-y-1.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">About</h2>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("About")}</h2>
             <p className="text-sm text-slate-700 leading-relaxed">{worker.bio}</p>
           </div>
         )}
@@ -201,7 +203,7 @@ export default function WorkerDetailPage() {
         {/* All Trades & Hourly Wages Table */}
         <div className="pt-4 border-t border-slate-200 space-y-3">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Trades &amp; Hourly Wages
+            {t("Trades & Hourly Wages")}
           </h2>
           <div className="grid sm:grid-cols-2 gap-3">
             {rates.map((r) => (
@@ -210,7 +212,7 @@ export default function WorkerDetailPage() {
                 className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between"
               >
                 <span className="font-bold text-sm text-[#0B1F44]">{r.trade}</span>
-                <span className="font-extrabold text-sm text-blue-700">${r.hourly_rate}/hr</span>
+                <span className="font-extrabold text-sm text-blue-700">${r.hourly_rate}{t("/hr")}</span>
               </div>
             ))}
           </div>
@@ -221,7 +223,7 @@ export default function WorkerDetailPage() {
             href="/jobs/new"
             className="inline-block bg-[#0B1F44] text-white text-sm font-semibold px-6 py-3 rounded-xl hover:bg-blue-800 transition shadow-sm"
           >
-            Request a Repair with {worker.full_name} &rarr;
+            {t("Request a Repair with")}{" "}{worker.full_name}{" "}{t("→")}
           </Link>
         </div>
       </section>
@@ -230,13 +232,13 @@ export default function WorkerDetailPage() {
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-[#0B1F44]">
-            Homeowner Reviews ({totalReviews})
+            {t("Homeowner Reviews (")}{totalReviews})
           </h2>
         </div>
 
         {reviews.length === 0 ? (
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 text-center text-sm text-slate-500">
-            No written reviews yet. Hire {worker.full_name} for a job to leave the first 5-star review!
+            {t("No written reviews yet. Hire")}{" "}{worker.full_name}{" "}{t("for a job to leave the first 5-star review!")}
           </div>
         ) : (
           <div className="divide-y divide-slate-200">

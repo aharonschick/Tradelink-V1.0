@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import AddressFields from "@/components/AddressFields";
 import { EMPTY_ADDRESS, cleanAddress, readHomeAddress, type HomeAddress } from "@/lib/address";
+import { useLanguage } from "@/lib/i18n";
 
 export default function ProfilePage() {
+  const { t } = useLanguage();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
@@ -77,9 +79,9 @@ export default function ProfilePage() {
     setSaving(false);
 
     if (error) {
-      setBanner({ type: "error", text: `Could not update profile: ${error.message}` });
+      setBanner({ type: "error", text: t("Could not update profile: {error}", { error: error.message }) });
     } else {
-      setBanner({ type: "success", text: "Profile updated successfully!" });
+      setBanner({ type: "success", text: t("Profile updated successfully!") });
     }
   }
 
@@ -94,7 +96,7 @@ export default function ProfilePage() {
       setDeletingAccount(false);
       setBanner({
         type: "error",
-        text: `Could not delete account: ${error.message}`,
+        text: t("Could not delete account: {error}", { error: error.message }),
       });
       return;
     }
@@ -107,7 +109,7 @@ export default function ProfilePage() {
   if (loading) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
-        Loading profile...
+        {t("Loading profile...")}
       </div>
     );
   }
@@ -116,11 +118,11 @@ export default function ProfilePage() {
     <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
       <div>
         <span className="text-xs font-semibold uppercase tracking-wider bg-blue-100 text-[#0B1F44] px-2.5 py-1 rounded-full">
-          {roleLabel}
+          {t(roleLabel)}
         </span>
-        <h1 className="text-3xl font-extrabold text-[#0B1F44] mt-2">My Profile</h1>
+        <h1 className="text-3xl font-extrabold text-[#0B1F44] mt-2">{t("My Profile")}</h1>
         <p className="text-sm text-slate-600 mt-1">
-          Manage your TradeLink display name, default service area, and account status.
+          {t("Manage your TradeLink display name, default service area, and account status.")}
         </p>
       </div>
 
@@ -142,7 +144,7 @@ export default function ProfilePage() {
         className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5"
       >
         <div>
-          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Email Address</label>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Email Address")}</label>
           <input
             disabled
             type="email"
@@ -152,7 +154,7 @@ export default function ProfilePage() {
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Full Name</label>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Full Name")}</label>
           <input
             required
             type="text"
@@ -164,20 +166,20 @@ export default function ProfilePage() {
 
         <div>
           <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-            Default Service Area / Neighborhood
+            {t("Default Service Area / Neighborhood")}
           </label>
           <input
             type="text"
             value={serviceArea}
             onChange={(e) => setServiceArea(e.target.value)}
-            placeholder="e.g., Rehavia / City Center"
+            placeholder={t("e.g., Rehavia / City Center")}
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
           />
         </div>
 
         {roleLabel === "Homeowner" && (
           <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Home Address</label>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Home Address")}</label>
             <AddressFields
               value={homeAddress}
               onChange={setHomeAddress}
@@ -185,7 +187,7 @@ export default function ProfilePage() {
               inputClassName="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
             <p className="text-xs text-slate-500 mt-1">
-              Private. Used to fill in new job requests and only shared with the pro you hire.
+              {t("Private. Used to fill in new job requests and only shared with the pro you hire.")}
             </p>
           </div>
         )}
@@ -195,16 +197,16 @@ export default function ProfilePage() {
           disabled={saving}
           className="bg-[#0B1F44] text-white text-sm font-semibold px-6 py-3 rounded-xl hover:bg-blue-800 transition disabled:opacity-50"
         >
-          {saving ? "Saving..." : "Save Profile"}
+          {saving ? t("Saving...") : t("Save Profile")}
         </button>
       </form>
 
       {/* Danger Zone: Delete Own Account */}
       <section className="bg-white border border-red-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
         <div>
-          <h2 className="text-lg font-bold text-red-700">Delete Account</h2>
+          <h2 className="text-lg font-bold text-red-700">{t("Delete Account")}</h2>
           <p className="text-xs text-slate-600 mt-1">
-            Permanently delete your TradeLink account, profile, posted jobs, quotes, and messages. This action cannot be undone.
+            {t("Permanently delete your TradeLink account, profile, posted jobs, quotes, and messages. This action cannot be undone.")}
           </p>
         </div>
 
@@ -214,18 +216,18 @@ export default function ProfilePage() {
             onClick={() => setShowDeleteConfirm(true)}
             className="bg-red-50 text-red-700 border border-red-300 hover:bg-red-100 text-xs font-semibold px-4 py-2.5 rounded-xl transition"
           >
-            Delete My Account
+            {t("Delete My Account")}
           </button>
         ) : (
           <div className="bg-red-50/70 border border-red-200 rounded-2xl p-4 space-y-3">
             <p className="text-xs font-semibold text-red-900">
-              Type <span className="font-mono font-bold underline">DELETE</span> below to confirm permanent account deletion:
+              {t("Type")}{" "}<span className="font-mono font-bold underline">{t("DELETE")}</span>{" "}{t("below to confirm permanent account deletion:")}
             </p>
             <input
               type="text"
               value={deleteConfirmText}
               onChange={(e) => setDeleteConfirmText(e.target.value)}
-              placeholder="Type DELETE"
+              placeholder={t("Type DELETE")}
               className="w-full sm:w-64 rounded-xl border border-red-300 bg-white px-3.5 py-2 text-sm text-[#0B1F44]"
             />
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -235,7 +237,7 @@ export default function ProfilePage() {
                 onClick={handleDeleteOwnAccount}
                 className="bg-red-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-red-800 transition disabled:opacity-40"
               >
-                {deletingAccount ? "Deleting Account..." : "Permanently Delete Account"}
+                {deletingAccount ? t("Deleting Account...") : t("Permanently Delete Account")}
               </button>
               <button
                 type="button"
@@ -245,7 +247,7 @@ export default function ProfilePage() {
                 }}
                 className="bg-white border border-slate-300 text-slate-700 text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-slate-50"
               >
-                Cancel
+                {t("Cancel")}
               </button>
             </div>
           </div>

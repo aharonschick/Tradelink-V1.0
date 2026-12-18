@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { useLanguage } from "@/lib/i18n";
 
 type TradeRate = {
   trade: string;
@@ -28,6 +29,7 @@ const ALL_TRADES = [
 ];
 
 export default function WorkerApplyPage() {
+  const { t } = useLanguage();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
@@ -95,7 +97,7 @@ export default function WorkerApplyPage() {
 
   function addTradeRow() {
     const used = new Set(tradeRates.map((tr) => tr.trade));
-    const nextTrade = ALL_TRADES.find((t) => !used.has(t));
+    const nextTrade = ALL_TRADES.find((tradeName) => !used.has(tradeName));
     if (!nextTrade) return;
     setTradeRates([...tradeRates, { trade: nextTrade, hourly_rate: 75 }]);
   }
@@ -128,7 +130,7 @@ export default function WorkerApplyPage() {
       .upload(filePath, file, { upsert: true });
 
     if (error) {
-      throw new Error(`Failed uploading ${prefix} photo: ${error.message}`);
+      throw new Error(`${prefix}: ${error.message}`);
     }
     return filePath;
   }
@@ -156,22 +158,22 @@ export default function WorkerApplyPage() {
 
     const parsedAge = Number(age);
     if (!parsedAge || parsedAge < 18) {
-      setErrorBanner("You must be at least 18 years old to apply as a TradeLink pro.");
+      setErrorBanner(t("You must be at least 18 years old to apply as a TradeLink pro."));
       return;
     }
 
     const uniqueTrades = new Set(tradeRates.map((tr) => tr.trade));
     if (uniqueTrades.size !== tradeRates.length) {
-      setErrorBanner("Please select each trade only once.");
+      setErrorBanner(t("Please select each trade only once."));
       return;
     }
 
     if (!idFile) {
-      setErrorBanner("Please upload a clear photo of your Driver's License or Government ID.");
+      setErrorBanner(t("Please upload a clear photo of your Driver's License or Government ID."));
       return;
     }
     if (!selfieFile) {
-      setErrorBanner("Please upload a clear profile photo of yourself.");
+      setErrorBanner(t("Please upload a clear profile photo of yourself."));
       return;
     }
 
@@ -207,7 +209,7 @@ export default function WorkerApplyPage() {
       });
 
       if (error) {
-        setErrorBanner(`Could not submit application: ${error.message}`);
+        setErrorBanner(t("Could not submit application: {error}", { error: error.message }));
         setSubmitting(false);
         return;
       }
@@ -215,7 +217,7 @@ export default function WorkerApplyPage() {
       router.push("/workers");
       router.refresh();
     } catch (err: unknown) {
-      setErrorBanner(err instanceof Error ? err.message : "Upload failed. Please try again.");
+      setErrorBanner(err instanceof Error ? t("Upload failed: {error}", { error: err.message }) : t("Upload failed. Please try again."));
       setSubmitting(false);
     }
   }
@@ -223,7 +225,7 @@ export default function WorkerApplyPage() {
   if (loading) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
-        Preparing your Pro Application...
+        {t("Preparing your Pro Application...")}
       </div>
     );
   }
@@ -232,13 +234,13 @@ export default function WorkerApplyPage() {
     <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
       <div className="bg-[#0B1F44] text-white rounded-3xl p-6 sm:p-8 shadow-sm space-y-1.5">
         <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-1 rounded-full">
-          Step 2 of 2 &bull; Pro Verification
+          {t("Step 2 of 2 • Pro Verification")}
         </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold pt-1">
-          Complete Your TradeLink Pro Application
+          {t("Complete Your TradeLink Pro Application")}
         </h1>
         <p className="text-blue-100 text-sm">
-          Fill out your contact info, select your trades &amp; hourly wages, and upload your ID and profile photo to start receiving jobs.
+          {t("Fill out your contact info, select your trades & hourly wages, and upload your ID and profile photo to start receiving jobs.")}
         </p>
       </div>
 
@@ -256,20 +258,20 @@ export default function WorkerApplyPage() {
         <div className="grid sm:grid-cols-3 gap-4">
           <div className="sm:col-span-2">
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-              Full Legal Name
+              {t("Full Legal Name")}
             </label>
             <input
               required
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Matches your government ID"
+              placeholder={t("Matches your government ID")}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Age (18+)</label>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Age (18+)")}</label>
             <input
               required
               type="number"
@@ -285,7 +287,7 @@ export default function WorkerApplyPage() {
         {/* Phone & Languages */}
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Phone Number</label>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Phone Number")}</label>
             <input
               required
               type="tel"
@@ -298,14 +300,14 @@ export default function WorkerApplyPage() {
 
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-              Preferred Languages Spoken
+              {t("Preferred Languages Spoken")}
             </label>
             <input
               required
               type="text"
               value={languages}
               onChange={(e) => setLanguages(e.target.value)}
-              placeholder="e.g., Hebrew, English, French, Russian"
+              placeholder={t("e.g., Hebrew, English, French, Russian")}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
           </div>
@@ -315,7 +317,7 @@ export default function WorkerApplyPage() {
         <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <label className="block text-sm font-bold text-[#0B1F44]">
-              Your Trades &amp; Hourly Wages
+              {t("Your Trades & Hourly Wages")}
             </label>
             {tradeRates.length < ALL_TRADES.length && (
               <button
@@ -323,7 +325,7 @@ export default function WorkerApplyPage() {
                 onClick={addTradeRow}
                 className="text-xs font-semibold text-blue-700 hover:underline"
               >
-                + Add Another Trade
+                {t("+ Add Another Trade")}
               </button>
             )}
           </div>
@@ -337,9 +339,9 @@ export default function WorkerApplyPage() {
                     onChange={(e) => updateTradeRow(index, "trade", e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44] bg-white"
                   >
-                    {ALL_TRADES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
+                    {ALL_TRADES.map((tradeName) => (
+                      <option key={tradeName} value={tradeName}>
+                        {tradeName}
                       </option>
                     ))}
                   </select>
@@ -355,7 +357,7 @@ export default function WorkerApplyPage() {
                     onChange={(e) => updateTradeRow(index, "hourly_rate", e.target.value)}
                     className="w-full rounded-xl border border-slate-300 pl-7 pr-8 py-2.5 text-sm text-[#0B1F44] bg-white"
                   />
-                  <span className="absolute right-2.5 top-2.5 text-xs text-slate-400">/hr</span>
+                  <span className="absolute right-2.5 top-2.5 text-xs text-slate-400">{t("/hr")}</span>
                 </div>
 
                 <div className="col-span-1 text-right">
@@ -364,9 +366,9 @@ export default function WorkerApplyPage() {
                       type="button"
                       onClick={() => removeTradeRow(index)}
                       className="text-xs font-bold text-red-600 hover:text-red-800 px-1.5 py-1"
-                      aria-label="Remove trade"
+                      aria-label={t("Remove trade")}
                     >
-                      &times;
+                      {t("×")}
                     </button>
                   )}
                 </div>
@@ -379,20 +381,20 @@ export default function WorkerApplyPage() {
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-              Service Area / Location
+              {t("Service Area / Location")}
             </label>
             <input
               required
               type="text"
               value={serviceArea}
               onChange={(e) => setServiceArea(e.target.value)}
-              placeholder="e.g., Rehavia / City Center"
+              placeholder={t("e.g., Rehavia / City Center")}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
             />
           </div>
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-              Years of Experience
+              {t("Years of Experience")}
             </label>
             <input
               required
@@ -408,16 +410,16 @@ export default function WorkerApplyPage() {
         {/* ID & Selfie Photo Uploads */}
         <div className="space-y-4 bg-blue-50/60 border border-blue-200 rounded-2xl p-4 sm:p-5">
           <div>
-            <h2 className="text-sm font-bold text-[#0B1F44]">Required Verification Photos</h2>
+            <h2 className="text-sm font-bold text-[#0B1F44]">{t("Required Verification Photos")}</h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Your ID is reviewed privately by admins only. Your profile photo is displayed on your pro sticker.
+              {t("Your ID is reviewed privately by admins only. Your profile photo is displayed on your pro sticker.")}
             </p>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="bg-white border border-slate-300 rounded-xl p-3.5 space-y-2">
               <label className="block text-xs font-bold text-[#0B1F44]">
-                1. Government ID / Driver&apos;s License
+                {t("1. Government ID / Driver's License")}
               </label>
               <input
                 required
@@ -430,7 +432,7 @@ export default function WorkerApplyPage() {
 
             <div className="bg-white border border-slate-300 rounded-xl p-3.5 space-y-2">
               <label className="block text-xs font-bold text-[#0B1F44]">
-                2. Profile Picture (Photo of Yourself)
+                {t("2. Profile Picture (Photo of Yourself)")}
               </label>
               <input
                 required
@@ -446,14 +448,14 @@ export default function WorkerApplyPage() {
         {/* Bio */}
         <div>
           <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-            Bio &amp; Specialties
+            {t("Bio & Specialties")}
           </label>
           <textarea
             required
             rows={4}
             value={bio}
             onChange={(e) => setBio(e.target.value)}
-            placeholder="Tell homeowners about your skills, tools, licenses, and reliability..."
+            placeholder={t("Tell homeowners about your skills, tools, licenses, and reliability...")}
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
           />
         </div>
@@ -463,7 +465,7 @@ export default function WorkerApplyPage() {
           disabled={submitting}
           className="w-full bg-[#0B1F44] text-white font-semibold py-3.5 rounded-xl hover:bg-blue-800 transition shadow-sm disabled:opacity-60"
         >
-          {submitting ? "Uploading Photos & Submitting..." : "Complete Pro Application & Enter Portal"}
+          {submitting ? t("Uploading Photos & Submitting...") : t("Complete Pro Application & Enter Portal")}
         </button>
       </form>
     </div>

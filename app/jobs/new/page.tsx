@@ -13,6 +13,7 @@ import {
   readHomeAddress,
   type HomeAddress,
 } from "@/lib/address";
+import { useLanguage } from "@/lib/i18n";
 
 type TradeRate = {
   trade: string;
@@ -53,18 +54,18 @@ const ALL_TRADES = [
   "Landscaping",
 ];
 
-function buildFallbackScope(issue: string, trade: string) {
+function buildFallbackScope(issue: string, trade: string, t: (text: string) => string) {
   return [
-    `Summary (${trade}): ${issue.trim()}`,
+    `${t("Summary")} (${t(trade)}): ${issue.trim()}`,
     "",
-    "Suggested Scope of Work:",
-    "• Inspect the affected area and diagnose the root cause before starting repairs.",
-    "• Provide a clear breakdown of required replacement parts and labor.",
-    "• Complete the repair to code, test operation, and clean up the work area.",
+    t("Suggested Scope of Work:"),
+    t("• Inspect the affected area and diagnose the root cause before starting repairs."),
+    t("• Provide a clear breakdown of required replacement parts and labor."),
+    t("• Complete the repair to code, test operation, and clean up the work area."),
     "",
-    "Helpful Details for Your Pro:",
-    "• Approximate age of the fixture/system and when the issue started.",
-    "• Any shut-off valve, breaker panel, or parking/access instructions.",
+    t("Helpful Details for Your Pro:"),
+    t("• Approximate age of the fixture/system and when the issue started."),
+    t("• Any shut-off valve, breaker panel, or parking/access instructions."),
   ].join("\n");
 }
 
@@ -88,6 +89,7 @@ function workerOffersTrade(worker: WorkerOption, targetTrade: string): boolean {
 }
 
 export default function NewJobPage() {
+  const { t, lang } = useLanguage();
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [trade, setTrade] = useState("Plumbing");
@@ -173,7 +175,7 @@ export default function NewJobPage() {
           "Content-Type": "application/json",
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
-        body: JSON.stringify({ issue: bobPrompt, trade }),
+        body: JSON.stringify({ issue: bobPrompt, trade, lang }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -184,11 +186,11 @@ export default function NewJobPage() {
           return;
         }
       }
-      const draft = buildFallbackScope(bobPrompt, trade);
+      const draft = buildFallbackScope(bobPrompt, trade, t);
       setDescription((prev) => (prev ? `${prev}\n\n${draft}` : draft));
       if (!title.trim()) setTitle(bobPrompt.trim().slice(0, 60));
     } catch {
-      const draft = buildFallbackScope(bobPrompt, trade);
+      const draft = buildFallbackScope(bobPrompt, trade, t);
       setDescription((prev) => (prev ? `${prev}\n\n${draft}` : draft));
       if (!title.trim()) setTitle(bobPrompt.trim().slice(0, 60));
     } finally {
@@ -222,7 +224,7 @@ export default function NewJobPage() {
     if (!isSupabaseConfigured || !supabase) {
       setStatusMessage({
         type: "error",
-        text: "Preview mode: Configure Supabase keys in Vercel to save live repair jobs.",
+        text: t("Preview mode: Configure Supabase keys in Vercel to save live repair jobs."),
       });
       return;
     }
@@ -230,7 +232,7 @@ export default function NewJobPage() {
     if (matchMode === "search_workers" && !selectedWorkerId) {
       setStatusMessage({
         type: "error",
-        text: "Please select a tradesperson from the search list below, or switch matching mode.",
+        text: t("Please select a tradesperson from the search list below, or switch matching mode."),
       });
       return;
     }
@@ -245,7 +247,7 @@ export default function NewJobPage() {
       setSubmitting(false);
       setStatusMessage({
         type: "error",
-        text: "Please sign in or create an account first before posting a repair request.",
+        text: t("Please sign in or create an account first before posting a repair request."),
       });
       return;
     }
@@ -253,7 +255,7 @@ export default function NewJobPage() {
     const jobAddress = cleanAddress(useHomeAddress && homeAddress ? homeAddress : otherAddress);
     if (!jobAddress.street || !jobAddress.city) {
       setSubmitting(false);
-      setStatusMessage({ type: "error", text: "Please enter the job address." });
+      setStatusMessage({ type: "error", text: t("Please enter the job address.") });
       return;
     }
 
@@ -305,18 +307,18 @@ export default function NewJobPage() {
     setSubmitting(false);
 
     if (error) {
-      setStatusMessage({ type: "error", text: `Could not publish job: ${error.message}` });
+      setStatusMessage({ type: "error", text: t("Could not publish job: {error}", { error: error.message }) });
     } else if (addressError) {
       setStatusMessage({
         type: "error",
-        text: `Job published, but the address could not be saved (${addressError}). You can add it by editing the job on your dashboard.`,
+        text: t("Job published, but the address could not be saved ({error}). You can add it by editing the job on your dashboard.", { error: addressError }),
       });
     } else {
       setStatusMessage({
         type: "success",
         text: assignedWorkerId
-          ? "Matched with a pro! Taking you to your dashboard to message them..."
-          : "Repair request published! Taking you to your dashboard...",
+          ? t("Matched with a pro! Taking you to your dashboard to message them...")
+          : t("Repair request published! Taking you to your dashboard..."),
       });
       router.push("/dashboard");
       router.refresh();
@@ -377,9 +379,9 @@ export default function NewJobPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
       <div>
-        <h1 className="text-3xl font-extrabold text-[#0B1F44]">Find Help for a Repair</h1>
+        <h1 className="text-3xl font-extrabold text-[#0B1F44]">{t("Find Help for a Repair")}</h1>
         <p className="text-slate-600 mt-1 text-sm">
-          Public listings only show the general area. Your exact address is shared only with the pro you hire.
+          {t("Public listings only show the general area. Your exact address is shared only with the pro you hire.")}
         </p>
       </div>
 
@@ -388,14 +390,14 @@ export default function NewJobPage() {
         <div className="flex items-center justify-between">
           <h2 className="font-bold text-[#0B1F44] flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-            Bob — Repair-Scope Assistant
+            {t("Bob — Repair-Scope Assistant")}
           </h2>
           <span className="text-xs font-medium text-blue-800 bg-white border border-blue-200 px-2.5 py-0.5 rounded-full">
-            Planning guidance
+            {t("Planning guidance")}
           </span>
         </div>
         <p className="text-sm text-slate-700">
-          Describe what needs fixing in plain words. Bob will draft a clear work scope and checklist into your job description below.
+          {t("Describe what needs fixing in plain words. Bob will draft a clear work scope and checklist into your job description below.")}
         </p>
         <div className="flex flex-col sm:flex-row gap-2 pt-1">
           <input
@@ -403,7 +405,7 @@ export default function NewJobPage() {
             value={bobPrompt}
             onChange={(e) => setBobPrompt(e.target.value)}
             maxLength={2000}
-            placeholder="e.g., Kitchen sink pipe is dripping underneath the cabinet"
+            placeholder={t("e.g., Kitchen sink pipe is dripping underneath the cabinet")}
             className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />
           <button
@@ -412,7 +414,7 @@ export default function NewJobPage() {
             disabled={bobLoading}
             className="bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-blue-800 transition disabled:opacity-50 shrink-0 shadow-sm"
           >
-            {bobLoading ? "Drafting..." : "Ask Bob"}
+            {bobLoading ? t("Drafting...") : t("Ask Bob")}
           </button>
         </div>
       </div>
@@ -420,20 +422,20 @@ export default function NewJobPage() {
       {/* Repair Request Form */}
       <form onSubmit={handleSubmit} className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 space-y-6 shadow-sm">
         <div>
-          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Job Title</label>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Job Title")}</label>
           <input
             required
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g., Replace leaking bathroom faucet"
+            placeholder={t("e.g., Replace leaking bathroom faucet")}
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />
         </div>
 
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Trade Category</label>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Trade Category")}</label>
             <select
               value={trade}
               onChange={(e) => {
@@ -442,31 +444,31 @@ export default function NewJobPage() {
               }}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
             >
-              {ALL_TRADES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+              {ALL_TRADES.map((tradeName) => (
+                <option key={tradeName} value={tradeName}>
+                  {t(tradeName)}
                 </option>
               ))}
             </select>
           </div>
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-              General Service Area (No street address)
+              {t("General Service Area (No street address)")}
             </label>
             <input
               required
               type="text"
               value={serviceArea}
               onChange={(e) => setServiceArea(e.target.value)}
-              placeholder="e.g., Rehavia / City Center"
+              placeholder={t("e.g., Rehavia / City Center")}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Job Address</label>
-          <p className="text-xs text-slate-500 mb-2">Private. Only shared with the pro you hire.</p>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Job Address")}</label>
+          <p className="text-xs text-slate-500 mb-2">{t("Private. Only shared with the pro you hire.")}</p>
           {homeAddress && (
             <div className="space-y-2 mb-2">
               <label className="flex items-start gap-2 text-sm text-[#0B1F44] cursor-pointer">
@@ -478,7 +480,7 @@ export default function NewJobPage() {
                   className="mt-1"
                 />
                 <span>
-                  <span className="font-semibold">My home address</span>
+                  <span className="font-semibold">{t("My home address")}</span>
                   <span className="block text-xs text-slate-500">{formatAddress(homeAddress)}</span>
                 </span>
               </label>
@@ -489,7 +491,7 @@ export default function NewJobPage() {
                   checked={!useHomeAddress}
                   onChange={() => selectAddressMode(false)}
                 />
-                <span className="font-semibold">A different address</span>
+                <span className="font-semibold">{t("A different address")}</span>
               </label>
             </div>
           )}
@@ -503,7 +505,7 @@ export default function NewJobPage() {
           {!homeAddress && (
             <label className="flex items-center gap-2 text-xs text-slate-600 mt-2 cursor-pointer">
               <input type="checkbox" checked={saveAsHome} onChange={(e) => setSaveAsHome(e.target.checked)} />
-              Save as my home address for next time
+              {t("Save as my home address for next time")}
             </label>
           )}
         </div>
@@ -511,19 +513,19 @@ export default function NewJobPage() {
         {/* Urgency & Preferred Timing */}
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Level of Urgency</label>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Level of Urgency")}</label>
             <select
               value={urgency}
               onChange={(e) => setUrgency(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
             >
-              <option value="standard">Standard (Within a week)</option>
-              <option value="urgent">Urgent (Within 24–48 hours)</option>
-              <option value="emergency">Emergency (Same-day / Immediate)</option>
+              <option value="standard">{t("Standard (Within a week)")}</option>
+              <option value="urgent">{t("Urgent (Within 24–48 hours)")}</option>
+              <option value="emergency">{t("Emergency (Same-day / Immediate)")}</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Preferred Date &amp; Time</label>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Preferred Date & Time")}</label>
             <div className="flex gap-2">
               <input
                 required
@@ -531,18 +533,18 @@ export default function NewJobPage() {
                 min={todayISO()}
                 value={scheduledDate}
                 onChange={(e) => setScheduledDate(e.target.value)}
-                aria-label="Preferred date"
+                aria-label={t("Preferred date")}
                 className="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
               />
               <select
                 value={preferredTime}
                 onChange={(e) => setPreferredTime(e.target.value)}
-                aria-label="Preferred time window"
+                aria-label={t("Preferred time window")}
                 className="flex-1 min-w-0 rounded-xl border border-slate-300 px-2 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
               >
                 {TIME_WINDOWS.map((w) => (
                   <option key={w} value={w}>
-                    {w}
+                    {t(w)}
                   </option>
                 ))}
               </select>
@@ -553,34 +555,34 @@ export default function NewJobPage() {
         {/* Property Type & Materials */}
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Property Type</label>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Property Type")}</label>
             <select
               value={propertyType}
               onChange={(e) => setPropertyType(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
             >
-              <option>Apartment / Condo</option>
-              <option>Private House</option>
-              <option>Office / Commercial</option>
+              <option value="Apartment / Condo">{t("Apartment / Condo")}</option>
+              <option value="Private House">{t("Private House")}</option>
+              <option value="Office / Commercial">{t("Office / Commercial")}</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Parts &amp; Materials</label>
+            <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Parts & Materials")}</label>
             <select
               value={materialsProvided}
               onChange={(e) => setMaterialsProvided(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] bg-white focus:outline-none focus:border-blue-600"
             >
-              <option>Pro supplies parts</option>
-              <option>I already have the parts</option>
-              <option>Need pro advice first</option>
+              <option value="Pro supplies parts">{t("Pro supplies parts")}</option>
+              <option value="I already have the parts">{t("I already have the parts")}</option>
+              <option value="Need pro advice first">{t("Need pro advice first")}</option>
             </select>
           </div>
         </div>
 
         {/* 3 Matching Mode Options */}
         <div className="space-y-3">
-          <label className="block text-sm font-semibold text-[#0B1F44]">How would you like to find a pro?</label>
+          <label className="block text-sm font-semibold text-[#0B1F44]">{t("How would you like to find a pro?")}</label>
 
           <div className="grid sm:grid-cols-3 gap-3">
             <button
@@ -592,9 +594,9 @@ export default function NewJobPage() {
                   : "bg-white border-slate-300 hover:border-blue-400"
               }`}
             >
-              <p className="text-sm font-bold text-[#0B1F44]">Auto-Select a Pro</p>
+              <p className="text-sm font-bold text-[#0B1F44]">{t("Auto-Select a Pro")}</p>
               <p className="text-xs text-slate-600 mt-1">
-                Let TradeLink immediately match you using your saved priority
+                {t("Let TradeLink immediately match you using your saved priority")}
               </p>
             </button>
 
@@ -607,9 +609,9 @@ export default function NewJobPage() {
                   : "bg-white border-slate-300 hover:border-blue-400"
               }`}
             >
-              <p className="text-sm font-bold text-[#0B1F44]">Search Workers</p>
+              <p className="text-sm font-bold text-[#0B1F44]">{t("Search Workers")}</p>
               <p className="text-xs text-slate-600 mt-1">
-                Browse verified {trade.toLowerCase()} pros and pick your favorite
+                {t("Browse verified {trade} pros and pick your favorite", { trade: t(trade).toLowerCase() })}
               </p>
             </button>
 
@@ -622,9 +624,9 @@ export default function NewJobPage() {
                   : "bg-white border-slate-300 hover:border-blue-400"
               }`}
             >
-              <p className="text-sm font-bold text-[#0B1F44]">Have Workers Bid</p>
+              <p className="text-sm font-bold text-[#0B1F44]">{t("Have Workers Bid")}</p>
               <p className="text-xs text-slate-600 mt-1">
-                Receive competitive quotes from local pros and choose one
+                {t("Receive competitive quotes from local pros and choose one")}
               </p>
             </button>
           </div>
@@ -632,11 +634,11 @@ export default function NewJobPage() {
           {matchMode === "auto_select" && (
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <p className="text-slate-700">
-                Your current Auto-Select priority is set to{" "}
-                <strong className="text-[#0B1F44]">{priorityLabels[savedPriority] || "Most Experienced"}</strong>.
+                {t("Your current Auto-Select priority is set to")}{" "}
+                <strong className="text-[#0B1F44]">{t(priorityLabels[savedPriority] || "Most Experienced")}</strong>.
               </p>
               <Link href="/settings" className="text-blue-700 font-semibold hover:underline shrink-0">
-                Customize in Settings &rarr;
+                {t("Customize in Settings →")}
               </Link>
             </div>
           )}
@@ -648,24 +650,24 @@ export default function NewJobPage() {
                   type="text"
                   value={workerSearch}
                   onChange={(e) => setWorkerSearch(e.target.value)}
-                  placeholder={`Filter verified ${trade} pros by name, area, or language...`}
+                  placeholder={t("Filter verified {trade} pros by name, area, or language...", { trade: t(trade) })}
                   className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0B1F44]"
                 />
                 <select
                   value={workerSort}
                   onChange={(e) => setWorkerSort(e.target.value as typeof workerSort)}
-                  aria-label="Sort pros"
+                  aria-label={t("Sort pros")}
                   className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
                 >
-                  <option value="rating">Top rated</option>
-                  <option value="price_low">Lowest price</option>
-                  <option value="experience">Most experienced</option>
+                  <option value="rating">{t("Top rated")}</option>
+                  <option value="price_low">{t("Lowest price")}</option>
+                  <option value="experience">{t("Most experienced")}</option>
                 </select>
               </div>
 
               {sortedWorkers.length === 0 ? (
                 <p className="text-xs text-slate-500 py-2">
-                  No verified {trade} pros found matching your filter. Try &ldquo;Have Workers Bid&rdquo; to reach all local pros!
+                  {t("No verified {trade} pros found matching your filter. Try “Have Workers Bid” to reach all local pros!", { trade: t(trade) })}
                 </p>
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
@@ -710,7 +712,7 @@ export default function NewJobPage() {
                               )}
                             </div>
                             <p className="text-xs text-slate-500 truncate">
-                              {worker.years_experience} yrs exp &bull; {worker.service_area}
+                              {worker.years_experience}{" "}{t("yrs exp •")}{" "}{worker.service_area}
                               {worker.languages ? ` • ${worker.languages}` : ""}
                             </p>
                           </div>
@@ -718,7 +720,7 @@ export default function NewJobPage() {
 
                         <div className="text-right shrink-0">
                           <p className="text-sm font-extrabold text-[#0B1F44]">
-                            ${rateForTrade}/hr
+                            ${rateForTrade}{t("/hr")}
                           </p>
                           <span
                             className={`inline-block mt-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
@@ -727,7 +729,7 @@ export default function NewJobPage() {
                                 : "bg-slate-100 text-slate-700"
                             }`}
                           >
-                            {isSelected ? "Selected" : "Select Pro"}
+                            {isSelected ? t("Selected") : t("Select Pro")}
                           </span>
                         </div>
                       </div>
@@ -740,13 +742,13 @@ export default function NewJobPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Work Scope &amp; Details</label>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Work Scope & Details")}</label>
           <textarea
             required
             rows={5}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe the repair needed, symptoms, and any helpful context..."
+            placeholder={t("Describe the repair needed, symptoms, and any helpful context...")}
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44] focus:outline-none focus:border-blue-600"
           />
         </div>
@@ -768,7 +770,7 @@ export default function NewJobPage() {
           disabled={submitting}
           className="w-full bg-[#0B1F44] text-white font-semibold py-3.5 rounded-xl hover:bg-blue-800 transition shadow-sm disabled:opacity-60"
         >
-          {submitting ? "Publishing Repair Request..." : "Publish Repair Request"}
+          {submitting ? t("Publishing Repair Request...") : t("Publish Repair Request")}
         </button>
       </form>
     </div>

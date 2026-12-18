@@ -14,6 +14,7 @@ import {
   toAddressMap,
   type HomeAddress,
 } from "@/lib/address";
+import { useLanguage, type Vars } from "@/lib/i18n";
 
 interface WorkerSummary {
   id: string;
@@ -112,16 +113,17 @@ function getUrgencyVisuals(level?: string) {
   };
 }
 
-function formatTimeAgo(isoDate?: string) {
-  if (!isoDate) return "Recently";
+function formatTimeAgo(t: (text: string, vars?: Vars) => string, isoDate?: string) {
+  if (!isoDate) return t("Recently");
   const diffMins = Math.max(1, Math.floor((Date.now() - new Date(isoDate).getTime()) / 60000));
-  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffMins < 60) return t("{n}m ago", { n: diffMins });
   const diffHours = Math.floor(diffMins / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return `${Math.floor(diffHours / 24)}d ago`;
+  if (diffHours < 24) return t("{n}h ago", { n: diffHours });
+  return t("{n}d ago", { n: Math.floor(diffHours / 24) });
 }
 
 export default function DashboardPage() {
+  const { t, lang } = useLanguage();
   const router = useRouter();
   const [userId, setUserId] = useState<string>("");
   const [displayName, setDisplayName] = useState<string>("");
@@ -168,7 +170,7 @@ export default function DashboardPage() {
 
     async function loadDashboard() {
       if (!isSupabaseConfigured || !supabase) {
-        setDisplayName("Friend");
+        setDisplayName("");
         setJobsLoading(false);
         return;
       }
@@ -198,7 +200,7 @@ export default function DashboardPage() {
         .limit(20);
 
       if (jobsError && isMounted) {
-        setStatusBanner(`Could not load your jobs: ${jobsError.message}`);
+        setStatusBanner(t("Could not load your jobs: {error}", { error: jobsError.message }));
       }
 
       const loadedJobs: JobItem[] = jobData || [];
@@ -302,7 +304,7 @@ export default function DashboardPage() {
     const hasAddress = !!(address.street || address.city || address.zip);
     if (hasAddress && (!address.street || !address.city)) {
       setSavingEdit(false);
-      setStatusBanner("Enter both a street and a city for the job address, or clear all address fields.");
+      setStatusBanner(t("Enter both a street and a city for the job address, or clear all address fields."));
       return;
     }
 
@@ -344,28 +346,28 @@ export default function DashboardPage() {
     setSavingEdit(false);
 
     if (error) {
-      setStatusBanner(`Could not update job: ${error.message}`);
+      setStatusBanner(t("Could not update job: {error}", { error: error.message }));
     } else {
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, ...updates } : j)));
       setEditingJobId(null);
       setStatusBanner(
         addressError
-          ? `Job updated, but the address could not be saved: ${addressError}`
-          : "Repair request updated!"
+          ? t("Job updated, but the address could not be saved: {error}", { error: addressError })
+          : t("Repair request updated!")
       );
     }
   }
 
   async function handleDeleteJob(jobId: string) {
     if (!supabase) return;
-    if (!window.confirm("Are you sure you want to delete this repair request?")) return;
+    if (!window.confirm(t("Are you sure you want to delete this repair request?"))) return;
 
     const { error } = await supabase.from("repair_jobs").delete().eq("id", jobId);
     if (error) {
-      setStatusBanner(`Could not delete job: ${error.message}`);
+      setStatusBanner(t("Could not delete job: {error}", { error: error.message }));
     } else {
       setJobs((prev) => prev.filter((j) => j.id !== jobId));
-      setStatusBanner("Repair request deleted.");
+      setStatusBanner(t("Repair request deleted."));
     }
   }
 
@@ -390,7 +392,7 @@ export default function DashboardPage() {
 
     if (error) {
       setSubmittingReview(false);
-      setStatusBanner(`Could not submit review: ${error.message}`);
+      setStatusBanner(t("Could not submit review: {error}", { error: error.message }));
       return;
     }
 
@@ -410,7 +412,7 @@ export default function DashboardPage() {
     setReviewingJobId(null);
     setReviewComment("");
     setRatingValue(5);
-    setStatusBanner("Thank you! Your 5-star rating and review have been added to the pro's profile.");
+    setStatusBanner(t("Thank you! Your 5-star rating and review have been added to the pro's profile."));
   }
 
   async function toggleMessages(jobId: string) {
@@ -472,7 +474,7 @@ export default function DashboardPage() {
         .eq("id", bid.id);
 
       if (acceptError) {
-        setStatusBanner(`Could not accept quote: ${acceptError.message}`);
+        setStatusBanner(t("Could not accept quote: {error}", { error: acceptError.message }));
         setAcceptingBidId(null);
         return;
       }
@@ -507,7 +509,7 @@ export default function DashboardPage() {
           })),
         }));
         setStatusBanner(
-          `Quote accepted! ${bid.worker?.full_name || "Your pro"} is now assigned. Open Messages below to coordinate arrival.`
+          t("Quote accepted! {name} is now assigned. Open Messages below to coordinate arrival.", { name: bid.worker?.full_name || t("Your pro") })
         );
       }
     } finally {
@@ -519,10 +521,10 @@ export default function DashboardPage() {
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
       <section className="bg-gradient-to-r from-[#0B1F44] to-blue-800 text-white rounded-3xl p-8 shadow-sm space-y-1.5">
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-          {displayName ? `Hi, ${displayName}, how can I help you?` : "Welcome back, how can I help you?"}
+          {displayName ? t("Hi, {name}, how can I help you?", { name: displayName }) : t("Welcome back, how can I help you?")}
         </h1>
         <p className="text-blue-100 text-sm">
-          Manage your repair requests, review quotes, message pros, and leave 5-star reviews.
+          {t("Manage your repair requests, review quotes, message pros, and leave 5-star reviews.")}
         </p>
       </section>
 
@@ -533,10 +535,10 @@ export default function DashboardPage() {
         >
           <div>
             <h2 className="text-lg font-bold text-[#0B1F44] group-hover:text-blue-700 transition">
-              Find Help for a Repair
+              {t("Find Help for a Repair")}
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              Set your timing, urgency, and choose Auto-Select, Search, or Bidding.
+              {t("Set your timing, urgency, and choose Auto-Select, Search, or Bidding.")}
             </p>
           </div>
           <span className="bg-[#0B1F44] text-white w-10 h-10 rounded-xl flex items-center justify-center font-bold shrink-0">
@@ -550,14 +552,14 @@ export default function DashboardPage() {
         >
           <div>
             <h2 className="text-lg font-bold text-[#0B1F44] group-hover:text-blue-700 transition">
-              Auto-Select Preferences
+              {t("Auto-Select Preferences")}
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              Customize whether TradeLink prioritizes experience, rate, or verification.
+              {t("Customize whether TradeLink prioritizes experience, rate, or verification.")}
             </p>
           </div>
           <span className="bg-slate-100 border border-slate-300 text-[#0B1F44] w-10 h-10 rounded-xl flex items-center justify-center font-bold shrink-0">
-            &rarr;
+            {t("→")}
           </span>
         </Link>
       </section>
@@ -570,17 +572,17 @@ export default function DashboardPage() {
 
       <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold text-[#0B1F44]">Your Repair Requests</h2>
+          <h2 className="text-xl font-bold text-[#0B1F44]">{t("Your Repair Requests")}</h2>
           <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={() => setShowCalendar((v) => !v)}
               className="text-sm font-semibold text-blue-700 hover:underline"
             >
-              {showCalendar ? "Hide calendar" : "View calendar"}
+              {showCalendar ? t("Hide calendar") : t("View calendar")}
             </button>
             <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
-              + New Request
+              {t("+ New Request")}
             </Link>
           </div>
         </div>
@@ -588,7 +590,7 @@ export default function DashboardPage() {
         {showCalendar && (
           <JobCalendar
             jobs={jobs}
-            title="Your Repair Calendar"
+            title={t("Your Repair Calendar")}
             emptyText="Click today or a future day to post a job for that date."
             onDayClick={(date) => router.push(`/jobs/new?date=${date}`)}
           />
@@ -602,13 +604,13 @@ export default function DashboardPage() {
         ) : jobs.length === 0 ? (
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 text-center space-y-3">
             <p className="text-sm text-slate-600">
-              You haven&apos;t posted any repair requests yet.
+              {t("You haven't posted any repair requests yet.")}
             </p>
             <Link
               href="/jobs/new"
               className="inline-block bg-[#0B1F44] text-white text-sm font-semibold px-5 py-2.5 rounded-xl hover:bg-blue-800 transition"
             >
-              Find Help Now
+              {t("Find Help Now")}
             </Link>
           </div>
         ) : (
@@ -635,14 +637,14 @@ export default function DashboardPage() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="bg-[#0B1F44] text-white text-xs font-bold px-3 py-1 rounded-lg">
-                        {job.trade}
+                        {t(job.trade)}
                       </span>
 
                       <span
                         className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase px-2.5 py-1 rounded-lg border ${urg.badge}`}
                       >
                         <span className={`w-2 h-2 rounded-full ${urg.dot}`} />
-                        {urg.label}
+                        {t(urg.label)}
                       </span>
 
                       <span className="bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold uppercase px-3 py-1 rounded-lg">
@@ -653,11 +655,11 @@ export default function DashboardPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {assignedPro && (
                         <span className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-3 py-1 rounded-full">
-                          Assigned: {assignedPro.full_name}
+                          {t("Assigned:")}{" "}{assignedPro.full_name}
                         </span>
                       )}
                       <span className="text-xs font-medium text-slate-400">
-                        Posted {formatTimeAgo(job.created_at)}
+                        {t("Posted")}{" "}{formatTimeAgo(t, job.created_at)}
                       </span>
                     </div>
                   </div>
@@ -671,9 +673,9 @@ export default function DashboardPage() {
 
                   {!isEditing && jobAddresses[job.id] && (
                     <p className="text-xs text-slate-600">
-                      <span className="font-semibold text-[#0B1F44]">Address:</span>{" "}
+                      <span className="font-semibold text-[#0B1F44]">{t("Address:")}</span>{" "}
                       {formatAddress(jobAddresses[job.id])}{" "}
-                      <span className="text-slate-400">· only shared with your hired pro</span>
+                      <span className="text-slate-400">{t("· only shared with your hired pro")}</span>
                     </p>
                   )}
 
@@ -682,7 +684,7 @@ export default function DashboardPage() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F3F2EE]/80 border border-slate-200/80 rounded-xl p-3.5 text-xs">
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Location
+                          {t("Location")}
                         </p>
                         <p className="font-bold text-[#0B1F44] truncate mt-0.5">
                           {job.service_area}
@@ -690,27 +692,27 @@ export default function DashboardPage() {
                       </div>
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Scheduled
+                          {t("Scheduled")}
                         </p>
                         <p className="font-bold text-[#0B1F44] truncate mt-0.5">
-                          {formatScheduledDate(job.scheduled_date)}
+                          {formatScheduledDate(job.scheduled_date, lang)}
                         </p>
-                        <p className="text-[11px] text-slate-500 truncate">{job.preferred_time || "Flexible"}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{t(job.preferred_time || "Flexible")}</p>
                       </div>
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Property
+                          {t("Property")}
                         </p>
                         <p className="font-semibold text-slate-700 truncate mt-0.5">
-                          {job.property_type || "Apartment / Condo"}
+                          {t(job.property_type || "Apartment / Condo")}
                         </p>
                       </div>
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Materials
+                          {t("Materials")}
                         </p>
                         <p className="font-semibold text-slate-700 truncate mt-0.5">
-                          {job.materials_provided || "Pro supplies parts"}
+                          {t(job.materials_provided || "Pro supplies parts")}
                         </p>
                       </div>
                     </div>
@@ -723,12 +725,12 @@ export default function DashboardPage() {
                       className="bg-slate-50 border border-blue-300 rounded-2xl p-4 sm:p-5 space-y-4"
                     >
                       <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
-                        Editing Repair Request
+                        {t("Editing Repair Request")}
                       </p>
 
                       <div>
                         <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                          Job Title
+                          {t("Job Title")}
                         </label>
                         <input
                           required
@@ -742,23 +744,23 @@ export default function DashboardPage() {
                       <div className="grid sm:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                            Trade
+                            {t("Trade")}
                           </label>
                           <select
                             value={editForm.trade}
                             onChange={(e) => setEditForm({ ...editForm, trade: e.target.value })}
                             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
                           >
-                            {ALL_TRADES.map((t) => (
-                              <option key={t} value={t}>
-                                {t}
+                            {ALL_TRADES.map((tradeName) => (
+                              <option key={tradeName} value={tradeName}>
+                                {t(tradeName)}
                               </option>
                             ))}
                           </select>
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                            Service Area
+                            {t("Service Area")}
                           </label>
                           <input
                             required
@@ -774,9 +776,9 @@ export default function DashboardPage() {
 
                       <div>
                         <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                          Job Address{" "}
+                          {t("Job Address")}{" "}
                           <span className="font-normal text-slate-500">
-                            (private, only shared with your hired pro)
+                            {t("(private, only shared with your hired pro)")}
                           </span>
                         </label>
                         <AddressFields
@@ -790,21 +792,21 @@ export default function DashboardPage() {
                       <div className="grid sm:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                            Urgency
+                            {t("Urgency")}
                           </label>
                           <select
                             value={editForm.urgency}
                             onChange={(e) => setEditForm({ ...editForm, urgency: e.target.value })}
                             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
                           >
-                            <option value="standard">Standard (Within a week)</option>
-                            <option value="urgent">Urgent (Within 24–48 hours)</option>
-                            <option value="emergency">Emergency (Same-day / Immediate)</option>
+                            <option value="standard">{t("Standard (Within a week)")}</option>
+                            <option value="urgent">{t("Urgent (Within 24–48 hours)")}</option>
+                            <option value="emergency">{t("Emergency (Same-day / Immediate)")}</option>
                           </select>
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                            Preferred Date &amp; Time
+                            {t("Preferred Date & Time")}
                           </label>
                           <div className="flex gap-2">
                             <input
@@ -814,7 +816,7 @@ export default function DashboardPage() {
                               onChange={(e) =>
                                 setEditForm({ ...editForm, scheduled_date: e.target.value })
                               }
-                              aria-label="Preferred date"
+                              aria-label={t("Preferred date")}
                               className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-[#0B1F44]"
                             />
                             <select
@@ -822,7 +824,7 @@ export default function DashboardPage() {
                               onChange={(e) =>
                                 setEditForm({ ...editForm, preferred_time: e.target.value })
                               }
-                              aria-label="Preferred time window"
+                              aria-label={t("Preferred time window")}
                               className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm text-[#0B1F44]"
                             >
                               {(TIME_WINDOWS.includes(editForm.preferred_time) || !editForm.preferred_time
@@ -841,7 +843,7 @@ export default function DashboardPage() {
                       <div className="grid sm:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                            Property Type
+                            {t("Property Type")}
                           </label>
                           <select
                             value={editForm.property_type}
@@ -850,14 +852,14 @@ export default function DashboardPage() {
                             }
                             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
                           >
-                            <option>Apartment / Condo</option>
-                            <option>Private House</option>
-                            <option>Office / Commercial</option>
+                            <option value="Apartment / Condo">{t("Apartment / Condo")}</option>
+                            <option value="Private House">{t("Private House")}</option>
+                            <option value="Office / Commercial">{t("Office / Commercial")}</option>
                           </select>
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                            Parts &amp; Materials
+                            {t("Parts & Materials")}
                           </label>
                           <select
                             value={editForm.materials_provided}
@@ -866,16 +868,16 @@ export default function DashboardPage() {
                             }
                             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-[#0B1F44] bg-white"
                           >
-                            <option>Pro supplies parts</option>
-                            <option>I already have the parts</option>
-                            <option>Need pro advice first</option>
+                            <option value="Pro supplies parts">{t("Pro supplies parts")}</option>
+                            <option value="I already have the parts">{t("I already have the parts")}</option>
+                            <option value="Need pro advice first">{t("Need pro advice first")}</option>
                           </select>
                         </div>
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                          Work Scope &amp; Details
+                          {t("Work Scope & Details")}
                         </label>
                         <textarea
                           required
@@ -894,7 +896,7 @@ export default function DashboardPage() {
                           onClick={() => handleDeleteJob(job.id)}
                           className="text-xs font-semibold text-red-700 hover:bg-red-50 px-3 py-2 rounded-xl transition"
                         >
-                          Delete Request
+                          {t("Delete Request")}
                         </button>
 
                         <div className="flex items-center gap-2">
@@ -903,14 +905,14 @@ export default function DashboardPage() {
                             onClick={() => setEditingJobId(null)}
                             className="text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 px-4 py-2 rounded-xl transition"
                           >
-                            Cancel
+                            {t("Cancel")}
                           </button>
                           <button
                             type="submit"
                             disabled={savingEdit}
                             className="bg-[#0B1F44] text-white text-xs font-semibold px-5 py-2 rounded-xl hover:bg-blue-800 transition disabled:opacity-50"
                           >
-                            {savingEdit ? "Saving..." : "Save Changes"}
+                            {savingEdit ? t("Saving...") : t("Save Changes")}
                           </button>
                         </div>
                       </div>
@@ -927,7 +929,7 @@ export default function DashboardPage() {
                       {existingReview && (
                         <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 space-y-1">
                           <div className="flex items-center justify-between">
-                            <p className="text-xs font-bold text-[#0B1F44]">Your Review</p>
+                            <p className="text-xs font-bold text-[#0B1F44]">{t("Your Review")}</p>
                             <div className="flex items-center gap-1 text-amber-500 text-sm font-bold">
                               {"★".repeat(existingReview.rating)}
                               <span className="text-slate-300">
@@ -951,7 +953,7 @@ export default function DashboardPage() {
                           className="bg-amber-50/40 border border-amber-300 rounded-2xl p-4 sm:p-5 space-y-3"
                         >
                           <p className="text-xs font-bold uppercase tracking-wider text-[#0B1F44]">
-                            Rate {assignedPro?.full_name || "Your Pro"} &amp; Complete Job
+                            {t("Rate {name} & Complete Job", { name: assignedPro?.full_name || t("Your Pro") })}
                           </p>
 
                           <div className="flex items-center gap-1.5">
@@ -965,26 +967,26 @@ export default function DashboardPage() {
                                     ? "text-amber-400 scale-110"
                                     : "text-slate-300 hover:text-amber-300"
                                 }`}
-                                aria-label={`Rate ${star} stars`}
+                                aria-label={t("Rate {n} stars", { n: star })}
                               >
                                 ★
                               </button>
                             ))}
                             <span className="text-xs font-semibold text-slate-600 ml-2">
-                              {ratingValue} out of 5 stars
+                              {ratingValue}{" "}{t("out of 5 stars")}
                             </span>
                           </div>
 
                           <div>
                             <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                              Written Review
+                              {t("Written Review")}
                             </label>
                             <textarea
                               required
                               rows={3}
                               value={reviewComment}
                               onChange={(e) => setReviewComment(e.target.value)}
-                              placeholder="Share how punctual, polite, and thorough the pro was..."
+                              placeholder={t("Share how punctual, polite, and thorough the pro was...")}
                               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0B1F44]"
                             />
                           </div>
@@ -995,14 +997,14 @@ export default function DashboardPage() {
                               onClick={() => setReviewingJobId(null)}
                               className="text-xs font-semibold text-slate-600 bg-white border border-slate-300 px-3.5 py-2 rounded-xl"
                             >
-                              Cancel
+                              {t("Cancel")}
                             </button>
                             <button
                               type="submit"
                               disabled={submittingReview}
                               className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800 disabled:opacity-50"
                             >
-                              {submittingReview ? "Submitting..." : "Submit Rating & Complete"}
+                              {submittingReview ? t("Submitting...") : t("Submit Rating & Complete")}
                             </button>
                           </div>
                         </form>
@@ -1011,13 +1013,13 @@ export default function DashboardPage() {
                       {/* Worker Bids Section */}
                       {jobBids.length === 0 && !assignedPro ? (
                         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-500">
-                          Waiting for local pros to review your scope and submit quotes.
+                          {t("Waiting for local pros to review your scope and submit quotes.")}
                         </div>
                       ) : (
                         jobBids.length > 0 && (
                           <div className="space-y-2.5 pt-1">
                             <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                              Quotes from Local Pros
+                              {t("Quotes from Local Pros")}
                             </p>
                             {jobBids.map((bid) => {
                               const isAccepted =
@@ -1036,17 +1038,16 @@ export default function DashboardPage() {
                                   <div className="space-y-1">
                                     <div className="flex flex-wrap items-center gap-2">
                                       <span className="font-bold text-sm text-[#0B1F44]">
-                                        {bid.worker?.full_name || "Local Tradesperson"}
+                                        {bid.worker?.full_name || t("Local Tradesperson")}
                                       </span>
                                       {bid.worker?.is_verified && (
                                         <span className="text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">
-                                          Verified Pro
+                                          {t("Verified Pro")}
                                         </span>
                                       )}
                                       {bid.worker && (
                                         <span className="text-xs text-slate-500">
-                                          &bull; {bid.worker.years_experience} yrs exp ($
-                                          {bid.worker.hourly_rate}/hr)
+                                          • {t("{years} yrs exp (${rate}/hr)", { years: bid.worker.years_experience ?? 0, rate: bid.worker.hourly_rate ?? 0 })}
                                         </span>
                                       )}
                                     </div>
@@ -1055,7 +1056,7 @@ export default function DashboardPage() {
 
                                   <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200">
                                     <div className="text-left sm:text-right">
-                                      <p className="text-xs text-slate-500">Quote</p>
+                                      <p className="text-xs text-slate-500">{t("Quote")}</p>
                                       <p className="text-lg font-extrabold text-[#0B1F44]">
                                         ${bid.amount}
                                       </p>
@@ -1063,11 +1064,11 @@ export default function DashboardPage() {
 
                                     {isAccepted ? (
                                       <span className="bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl">
-                                        Accepted
+                                        {t("Accepted")}
                                       </span>
                                     ) : isDeclined || job.assigned_worker_id ? (
                                       <span className="text-xs font-medium text-slate-400 px-3 py-2">
-                                        Not Selected
+                                        {t("Not Selected")}
                                       </span>
                                     ) : (
                                       <button
@@ -1076,7 +1077,7 @@ export default function DashboardPage() {
                                         onClick={() => handleAcceptBid(job.id, bid)}
                                         className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-800 transition disabled:opacity-50"
                                       >
-                                        {acceptingBidId === bid.id ? "Accepting..." : "Accept Quote"}
+                                        {acceptingBidId === bid.id ? t("Accepting...") : t("Accept Quote")}
                                       </button>
                                     )}
                                   </div>
@@ -1092,7 +1093,7 @@ export default function DashboardPage() {
                   {/* Action Bar */}
                   <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-slate-500 capitalize">
-                      Mode: {(job.match_mode || "bidding").replace("_", " ")}
+                      {t("Mode:")}{" "}{t((job.match_mode || "bidding").replace("_", " "))}
                     </span>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -1106,7 +1107,7 @@ export default function DashboardPage() {
                           }}
                           className="text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-3.5 py-1.5 rounded-xl transition"
                         >
-                          {isReviewing ? "Close Review" : "Leave 5-Star Review"}
+                          {isReviewing ? t("Close Review") : t("Leave 5-Star Review")}
                         </button>
                       )}
 
@@ -1115,7 +1116,7 @@ export default function DashboardPage() {
                         onClick={() => startEditing(job)}
                         className="text-xs font-semibold text-[#0B1F44] hover:border-blue-500 bg-white border border-slate-300 px-3.5 py-1.5 rounded-xl transition"
                       >
-                        {isEditing ? "Close Editor" : "Edit Job"}
+                        {isEditing ? t("Close Editor") : t("Edit Job")}
                       </button>
 
                       <button
@@ -1123,7 +1124,7 @@ export default function DashboardPage() {
                         onClick={() => toggleMessages(job.id)}
                         className="text-xs font-semibold text-blue-700 hover:text-[#0B1F44] bg-white border border-slate-300 px-3.5 py-1.5 rounded-xl transition"
                       >
-                        {isChatOpen ? "Hide Messages" : "Message Pro"}
+                        {isChatOpen ? t("Hide Messages") : t("Message Pro")}
                       </button>
                     </div>
                   </div>
@@ -1131,12 +1132,12 @@ export default function DashboardPage() {
                   {isChatOpen && (
                     <div className="bg-slate-50 border border-slate-300 rounded-2xl p-4 space-y-3">
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Job Messages
+                        {t("Job Messages")}
                       </p>
 
                       {thread.length === 0 ? (
                         <p className="text-xs text-slate-500 py-2">
-                          No messages yet. Send a note to confirm arrival details or ask a question.
+                          {t("No messages yet. Send a note to confirm arrival details or ask a question.")}
                         </p>
                       ) : (
                         <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
@@ -1175,7 +1176,7 @@ export default function DashboardPage() {
                               [job.id]: e.target.value,
                             }))
                           }
-                          placeholder="Write a message to your pro..."
+                          placeholder={t("Write a message to your pro...")}
                           className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0B1F44]"
                         />
                         <button
@@ -1183,7 +1184,7 @@ export default function DashboardPage() {
                           disabled={sendingMsg}
                           className="bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800"
                         >
-                          Send
+                          {t("Send")}
                         </button>
                       </form>
                     </div>

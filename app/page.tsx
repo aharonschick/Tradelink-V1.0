@@ -5,6 +5,8 @@ import Link from "next/link";
 import { DEMO_JOBS, DEMO_WORKERS } from "@/lib/demoData";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { formatScheduledDate } from "@/lib/jobSchedule";
+import type { Vars } from "@/lib/i18n";
+import { useLanguage } from "@/lib/i18n";
 
 type TradeRate = {
   trade: string;
@@ -101,13 +103,13 @@ function getUrgencyVisuals(level?: string) {
   };
 }
 
-function formatTimeAgo(isoDate?: string) {
-  if (!isoDate) return "Recently";
+function formatTimeAgo(t: (text: string, vars?: Vars) => string, isoDate?: string) {
+  if (!isoDate) return t("Recently");
   const diffMins = Math.max(1, Math.floor((Date.now() - new Date(isoDate).getTime()) / 60000));
-  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffMins < 60) return t("{n}m ago", { n: diffMins });
   const diffHours = Math.floor(diffMins / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return `${Math.floor(diffHours / 24)}d ago`;
+  if (diffHours < 24) return t("{n}h ago", { n: diffHours });
+  return t("{n}d ago", { n: Math.floor(diffHours / 24) });
 }
 
 function SittingBob() {
@@ -148,6 +150,7 @@ function SittingBob() {
 }
 
 export default function HomePage() {
+  const { t, lang } = useLanguage();
   // Homeowner / Public state
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTrade, setSelectedTrade] = useState("All");
@@ -263,13 +266,13 @@ export default function HomePage() {
     setSubmittingBid(false);
 
     if (error) {
-      setProBanner(`Could not submit quote: ${error.message}`);
+      setProBanner(t("Could not submit quote: {error}", { error: error.message }));
     } else {
       setMyBidJobIds((prev) => new Set(prev).add(jobId));
       setActiveBidJobId(null);
       setBidAmount("");
       setBidNote("");
-      setProBanner("Quote submitted! Open your Pro Portal to message the homeowner.");
+      setProBanner(t("Quote submitted! Open your Pro Portal to message the homeowner."));
     }
   }
 
@@ -304,6 +307,7 @@ export default function HomePage() {
         job.title.toLowerCase().includes(q) ||
         job.description.toLowerCase().includes(q) ||
         job.trade.toLowerCase().includes(q) ||
+        t(job.trade).toLowerCase().includes(q) ||
         job.service_area.toLowerCase().includes(q);
 
       return (
@@ -322,15 +326,15 @@ export default function HomePage() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-0.5 rounded-full">
-                {proProfile.is_verified ? "Verified Pro" : "Pending ID Verification"}
+                {proProfile.is_verified ? t("Verified Pro") : t("Pending ID Verification")}
               </span>
-              <span className="text-xs text-blue-200">Base: {proProfile.service_area}</span>
+              <span className="text-xs text-blue-200">{t("Base:")}{" "}{proProfile.service_area}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold">
-              Welcome back, {proProfile.full_name}
+              {t("Welcome back,")}{" "}{proProfile.full_name}
             </h1>
             <p className="text-blue-100 text-sm">
-              Browse live homeowner repair requests and filter by location, trade, or urgency.
+              {t("Browse live homeowner repair requests and filter by location, trade, or urgency.")}
             </p>
           </div>
 
@@ -338,7 +342,7 @@ export default function HomePage() {
             href="/workers"
             className="bg-white text-[#0B1F44] text-xs font-bold px-5 py-3 rounded-xl hover:bg-blue-50 transition shrink-0 text-center shadow-sm"
           >
-            Manage Profile &amp; Messages &rarr;
+            {t("Manage Profile & Messages →")}
           </Link>
         </section>
 
@@ -347,61 +351,61 @@ export default function HomePage() {
           <div className="grid sm:grid-cols-4 gap-3">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                Search Jobs
+                {t("Search Jobs")}
               </label>
               <input
                 type="text"
                 value={proSearch}
                 onChange={(e) => setProSearch(e.target.value)}
-                placeholder="Search title, issue, or details..."
+                placeholder={t("Search title, issue, or details...")}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#0B1F44]"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                Location / Neighborhood
+                {t("Location / Neighborhood")}
               </label>
               <input
                 type="text"
                 value={proLocationFilter}
                 onChange={(e) => setProLocationFilter(e.target.value)}
-                placeholder="e.g., Rehavia, Baka..."
+                placeholder={t("e.g., Rehavia, Baka...")}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#0B1F44]"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                Urgency Level
+                {t("Urgency Level")}
               </label>
               <select
                 value={proUrgencyFilter}
                 onChange={(e) => setProUrgencyFilter(e.target.value)}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#0B1F44] bg-white"
               >
-                <option value="All">All Urgencies</option>
-                <option value="emergency">Emergency (Same-day)</option>
-                <option value="urgent">Urgent (24–48 hrs)</option>
-                <option value="standard">Standard</option>
+                <option value="All">{t("All Urgencies")}</option>
+                <option value="emergency">{t("Emergency (Same-day)")}</option>
+                <option value="urgent">{t("Urgent (24–48 hrs)")}</option>
+                <option value="standard">{t("Standard")}</option>
               </select>
             </div>
           </div>
 
           <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1.5">
-              {ALL_TRADES.map((t) => (
+              {ALL_TRADES.map((tradeName) => (
                 <button
-                  key={t}
+                  key={t(tradeName)}
                   type="button"
-                  onClick={() => setProTradeFilter(t)}
+                  onClick={() => setProTradeFilter(tradeName)}
                   className={`text-xs font-medium px-3 py-1.5 rounded-full border transition ${
-                    proTradeFilter === t
+                    proTradeFilter === tradeName
                       ? "bg-[#0B1F44] text-white border-[#0B1F44]"
                       : "bg-slate-50 text-slate-600 border-slate-300 hover:border-blue-400"
                   }`}
                 >
-                  {t}
+                  {t(tradeName)}
                 </button>
               ))}
             </div>
@@ -413,7 +417,7 @@ export default function HomePage() {
                 onChange={(e) => setOnlyMyTrades(e.target.checked)}
                 className="h-4 w-4 accent-blue-700 rounded"
               />
-              <span>My Trades Only</span>
+              <span>{t("My Trades Only")}</span>
             </label>
           </div>
         </section>
@@ -428,7 +432,7 @@ export default function HomePage() {
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-bold text-[#0B1F44]">
-              Available &amp; Assigned Jobs ({filteredProJobs.length})
+              {t("Available & Assigned Jobs (")}{filteredProJobs.length})
             </h2>
             {(proSearch ||
               proLocationFilter ||
@@ -446,14 +450,14 @@ export default function HomePage() {
                 }}
                 className="text-xs font-semibold text-blue-700 hover:underline"
               >
-                Reset All Filters
+                {t("Reset All Filters")}
               </button>
             )}
           </div>
 
           {filteredProJobs.length === 0 ? (
             <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">
-              No jobs match your current filters. Try clearing location or trade filters to see more work.
+              {t("No jobs match your current filters. Try clearing location or trade filters to see more work.")}
             </div>
           ) : (
             <div className="grid md:grid-cols-2 gap-6">
@@ -474,25 +478,25 @@ export default function HomePage() {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1.5 bg-[#0B1F44] text-white text-xs font-bold px-3 py-1 rounded-lg">
-                            {job.trade}
+                            {t(job.trade)}
                           </span>
 
                           <span
                             className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase px-2.5 py-1 rounded-lg border ${urg.badge}`}
                           >
                             <span className={`w-2 h-2 rounded-full ${urg.dot}`} />
-                            {urg.label}
+                            {t(urg.label)}
                           </span>
 
                           {isAssignedToMe && (
                             <span className="bg-emerald-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
-                              Assigned to You
+                              {t("Assigned to You")}
                             </span>
                           )}
                         </div>
 
                         <span className="text-xs font-medium text-slate-400 shrink-0">
-                          {formatTimeAgo(job.created_at)}
+                          {formatTimeAgo(t, job.created_at)}
                         </span>
                       </div>
 
@@ -510,7 +514,7 @@ export default function HomePage() {
                       <div className="grid grid-cols-2 gap-2.5 bg-[#F3F2EE]/80 border border-slate-200/80 rounded-xl p-3 text-xs">
                         <div>
                           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Location
+                            {t("Location")}
                           </p>
                           <p className="font-bold text-[#0B1F44] truncate mt-0.5">
                             {job.service_area}
@@ -518,27 +522,27 @@ export default function HomePage() {
                         </div>
                         <div>
                           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Scheduled
+                            {t("Scheduled")}
                           </p>
                           <p className="font-bold text-[#0B1F44] truncate mt-0.5">
-                            {formatScheduledDate(job.scheduled_date)}
+                            {formatScheduledDate(job.scheduled_date, lang)}
                           </p>
-                          <p className="text-[11px] text-slate-500 truncate">{job.preferred_time || "Flexible"}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{t(job.preferred_time || "Flexible")}</p>
                         </div>
                         <div>
                           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Property
+                            {t("Property")}
                           </p>
                           <p className="font-semibold text-slate-700 truncate mt-0.5">
-                            {job.property_type || "Apartment / Condo"}
+                            {t(job.property_type || "Apartment / Condo")}
                           </p>
                         </div>
                         <div>
                           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Materials
+                            {t("Materials")}
                           </p>
                           <p className="font-semibold text-slate-700 truncate mt-0.5">
-                            {job.materials_provided || "Pro supplies parts"}
+                            {t(job.materials_provided || "Pro supplies parts")}
                           </p>
                         </div>
                       </div>
@@ -548,7 +552,7 @@ export default function HomePage() {
                     <div className="pt-3 border-t border-slate-200 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium text-slate-500 capitalize">
-                          Mode: {(job.match_mode || "bidding").replace("_", " ")}
+                          {t("Mode:")}{" "}{t((job.match_mode || "bidding").replace("_", " "))}
                         </span>
 
                         {isAssignedToMe ? (
@@ -556,11 +560,11 @@ export default function HomePage() {
                             href="/workers"
                             className="bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-emerald-700 transition"
                           >
-                            Open Job &amp; Chat &rarr;
+                            {t("Open Job & Chat →")}
                           </Link>
                         ) : alreadyBid ? (
                           <span className="text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl">
-                            Quote Sent
+                            {t("Quote Sent")}
                           </span>
                         ) : (
                           <button
@@ -570,7 +574,7 @@ export default function HomePage() {
                             }
                             className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800 transition"
                           >
-                            {activeBidJobId === job.id ? "Cancel" : "Send Quote"}
+                            {activeBidJobId === job.id ? t("Cancel") : t("Send Quote")}
                           </button>
                         )}
                       </div>
@@ -586,7 +590,7 @@ export default function HomePage() {
                             min="1"
                             value={bidAmount}
                             onChange={(e) => setBidAmount(e.target.value)}
-                            placeholder="Your Quote ($)"
+                            placeholder={t("Your Quote ($)")}
                             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                           />
                           <textarea
@@ -594,7 +598,7 @@ export default function HomePage() {
                             rows={2}
                             value={bidNote}
                             onChange={(e) => setBidNote(e.target.value)}
-                            placeholder="Availability & what your quote includes..."
+                            placeholder={t("Availability & what your quote includes...")}
                             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                           />
                           <button
@@ -602,7 +606,7 @@ export default function HomePage() {
                             disabled={submittingBid}
                             className="bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-blue-800"
                           >
-                            {submittingBid ? "Sending..." : "Submit Quote"}
+                            {submittingBid ? t("Sending...") : t("Submit Quote")}
                           </button>
                         </form>
                       )}
@@ -628,7 +632,10 @@ export default function HomePage() {
       !searchQuery.trim() ||
       job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       job.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.trade.toLowerCase().includes(searchQuery.toLowerCase());
+      job.trade.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      t(job.title).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      t(job.description).toLowerCase().includes(searchQuery.toLowerCase()) ||
+      t(job.trade).toLowerCase().includes(searchQuery.toLowerCase());
     return matchesTrade && matchesQuery;
   });
 
@@ -645,13 +652,16 @@ export default function HomePage() {
 
     const matchesTrade =
       selectedTrade === "All" ||
-      allWorkerTrades.some((t) => t.toLowerCase().includes(selectedTrade.toLowerCase()));
+      allWorkerTrades.some((tradeName) => tradeName.toLowerCase().includes(selectedTrade.toLowerCase()));
 
     const q = searchQuery.toLowerCase().trim();
     const matchesQuery =
       !q ||
       fullName.toLowerCase().includes(q) ||
-      allWorkerTrades.some((t) => t.toLowerCase().includes(q)) ||
+      allWorkerTrades.some(
+        (tradeName) =>
+          tradeName.toLowerCase().includes(q) || t(tradeName).toLowerCase().includes(q)
+      ) ||
       serviceArea.toLowerCase().includes(q) ||
       langs.toLowerCase().includes(q) ||
       bio.toLowerCase().includes(q);
@@ -677,11 +687,11 @@ export default function HomePage() {
       {/* Hero Section */}
       <section className="bg-gradient-to-b from-white to-slate-100 border border-slate-300 rounded-3xl px-6 py-12 sm:py-16 text-center shadow-sm space-y-6">
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#0B1F44] max-w-3xl mx-auto">
-          Hire local tradespeople the easy way.
+          {t("Hire local tradespeople the easy way.")}
         </h1>
 
         <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto">
-          TradeLink helps you find the perfect person for any job, with the ability to message, track, and pay all on one platform.
+          {t("TradeLink helps you find the perfect person for any job, with the ability to message, track, and pay all on one platform.")}
         </p>
 
         {/* Search Bar with Bob sitting on it */}
@@ -706,7 +716,7 @@ export default function HomePage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="How can I help you today?"
+                placeholder={t("How can I help you today?")}
                 className="w-full text-sm text-[#0B1F44] placeholder-slate-400 focus:outline-none bg-transparent"
               />
               {searchQuery && (
@@ -715,7 +725,7 @@ export default function HomePage() {
                   onClick={() => setSearchQuery("")}
                   className="text-xs text-slate-400 hover:text-slate-600 px-2"
                 >
-                  Clear
+                  {t("Clear")}
                 </button>
               )}
             </div>
@@ -723,7 +733,7 @@ export default function HomePage() {
               href="/jobs/new"
               className="bg-[#0B1F44] text-white font-semibold text-sm px-6 py-3 rounded-xl hover:bg-blue-800 transition text-center shrink-0 shadow-sm"
             >
-              Find Help
+              {t("Find Help")}
             </Link>
           </div>
 
@@ -740,7 +750,7 @@ export default function HomePage() {
                     : "bg-white text-slate-600 border-slate-300 hover:border-blue-400 hover:text-[#0B1F44]"
                 }`}
               >
-                {trade}
+                {t(trade)}
               </button>
             ))}
           </div>
@@ -751,7 +761,7 @@ export default function HomePage() {
             href="/workers"
             className="text-sm font-semibold text-blue-700 hover:text-[#0B1F44] transition"
           >
-            Are you a skilled tradesperson? Open Pro Portal &rarr;
+            {t("Are you a skilled tradesperson? Open Pro Portal →")}
           </Link>
         </div>
       </section>
@@ -760,33 +770,33 @@ export default function HomePage() {
       <section className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-bold text-[#0B1F44]">Featured Verified Pros</h2>
+            <h2 className="text-2xl font-bold text-[#0B1F44]">{t("Featured Verified Pros")}</h2>
             <p className="text-sm text-slate-500">
-              Click any pro&apos;s card to view all their trades &amp; hourly wages, or open their full profile &amp; reviews
+              {t("Click any pro's card to view all their trades & hourly wages, or open their full profile & reviews")}
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <label className="flex items-center gap-2 text-xs font-medium text-slate-500">
-              Sort by
+              {t("Sort by")}
               <select
                 value={workerSort}
                 onChange={(e) => setWorkerSort(e.target.value as WorkerSort)}
                 className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0B1F44] focus:outline-none focus:border-blue-600"
               >
-                <option value="rating">Top rated</option>
-                <option value="price_low">Lowest price</option>
-                <option value="experience">Most experienced</option>
+                <option value="rating">{t("Top rated")}</option>
+                <option value="price_low">{t("Lowest price")}</option>
+                <option value="experience">{t("Most experienced")}</option>
               </select>
             </label>
             <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
-              Match with a Pro &rarr;
+              {t("Match with a Pro →")}
             </Link>
           </div>
         </div>
 
         {sortedWorkers.length === 0 ? (
           <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">
-            No verified pros match your current search filter.
+            {t("No verified pros match your current search filter.")}
           </div>
         ) : (
           <div className="grid md:grid-cols-3 gap-6 items-start">
@@ -845,18 +855,18 @@ export default function HomePage() {
                           </span>
                         ) : (
                           <span className="text-[10px] font-bold bg-blue-50 border border-blue-200 text-blue-700 px-2 py-0.5 rounded-full shrink-0">
-                            Verified
+                            {t("Verified")}
                           </span>
                         )}
                       </div>
 
                       <p className="text-xs text-slate-600 mt-0.5 truncate">
-                        Location: <strong className="font-semibold">{worker.service_area}</strong>
+                        {t("Location:")}{" "}<strong className="font-semibold">{worker.service_area}</strong>
                       </p>
                       <p className="text-xs text-slate-500 mt-0.5 truncate">
-                        Languages:{" "}
+                        {t("Languages:")}{" "}
                         <strong className="font-semibold text-slate-700">
-                          {worker.languages || "English, Hebrew"}
+                          {worker.languages || t("English, Hebrew")}
                         </strong>
                       </p>
                     </div>
@@ -868,7 +878,7 @@ export default function HomePage() {
                         key={r.trade}
                         className="text-xs font-semibold bg-slate-100 border border-slate-200 text-[#0B1F44] px-2.5 py-1 rounded-lg"
                       >
-                        {r.trade}
+                        {t(r.trade)}
                       </span>
                     ))}
                   </div>
@@ -877,7 +887,7 @@ export default function HomePage() {
                     <div className="pt-3 border-t border-slate-200 space-y-3">
                       <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                          Trades &amp; Hourly Wages
+                          {t("Trades & Hourly Wages")}
                         </p>
                         <div className="divide-y divide-slate-200">
                           {rates.map((r) => (
@@ -885,9 +895,9 @@ export default function HomePage() {
                               key={r.trade}
                               className="py-1.5 flex items-center justify-between text-xs"
                             >
-                              <span className="font-semibold text-[#0B1F44]">{r.trade}</span>
+                              <span className="font-semibold text-[#0B1F44]">{t(r.trade)}</span>
                               <span className="font-extrabold text-blue-700">
-                                ${r.hourly_rate}/hr
+                                ${r.hourly_rate}{t("/hr")}
                               </span>
                             </div>
                           ))}
@@ -895,7 +905,7 @@ export default function HomePage() {
                       </div>
 
                       <p className="text-xs text-slate-500">
-                        Experience: <strong>{worker.years_experience} years</strong>
+                        {t("Experience:")}{" "}<strong>{worker.years_experience}{" "}{t("years")}</strong>
                       </p>
 
                       {worker.bio && (
@@ -908,14 +918,14 @@ export default function HomePage() {
                           onClick={(e) => e.stopPropagation()}
                           className="text-xs font-semibold text-blue-700 hover:underline"
                         >
-                          See Reviews ({reviewCount}) &rarr;
+                          {t("See Reviews (")}{reviewCount}{t(") →")}
                         </Link>
                         <Link
                           href="/jobs/new"
                           onClick={(e) => e.stopPropagation()}
                           className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800 transition"
                         >
-                          Request Pro
+                          {t("Request Pro")}
                         </Link>
                       </div>
                     </div>
@@ -926,10 +936,10 @@ export default function HomePage() {
                         onClick={(e) => e.stopPropagation()}
                         className="font-semibold text-slate-600 hover:text-blue-700 hover:underline"
                       >
-                        See Reviews ({reviewCount})
+                        {t("See Reviews (")}{reviewCount})
                       </Link>
                       <span className="font-semibold text-blue-700">
-                        Trades &amp; rates &darr;
+                        {t("Trades & rates ↓")}
                       </span>
                     </div>
                   )}
@@ -944,11 +954,11 @@ export default function HomePage() {
       <section className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-bold text-[#0B1F44]">Popular Repair Projects</h2>
-            <p className="text-sm text-slate-500">Examples of how homeowners use TradeLink</p>
+            <h2 className="text-2xl font-bold text-[#0B1F44]">{t("Popular Repair Projects")}</h2>
+            <p className="text-sm text-slate-500">{t("Examples of how homeowners use TradeLink")}</p>
           </div>
           <Link href="/jobs/new" className="text-sm font-semibold text-blue-700 hover:underline">
-            + Request a Repair
+            {t("+ Request a Repair")}
           </Link>
         </div>
 
@@ -961,20 +971,20 @@ export default function HomePage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs font-medium">
                   <span className="bg-[#0B1F44] text-white font-bold px-3 py-1 rounded-lg">
-                    {job.trade}
+                    {t(job.trade)}
                   </span>
                   <span className="bg-slate-100 border border-slate-200 text-slate-600 font-semibold px-2.5 py-0.5 rounded-full">
-                    Sample Project
+                    {t("Sample Project")}
                   </span>
                 </div>
-                <h3 className="text-lg font-extrabold text-[#0B1F44]">{job.title}</h3>
-                <p className="text-sm text-slate-600">{job.description}</p>
+                <h3 className="text-lg font-extrabold text-[#0B1F44]">{t(job.title)}</h3>
+                <p className="text-sm text-slate-600">{t(job.description)}</p>
               </div>
 
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-slate-500">Match by experience, rate, or bids</span>
+                <span className="text-slate-500">{t("Match by experience, rate, or bids")}</span>
                 <Link href="/jobs/new" className="font-semibold text-blue-700 hover:underline">
-                  Post Similar Job &rarr;
+                  {t("Post Similar Job →")}
                 </Link>
               </div>
             </div>

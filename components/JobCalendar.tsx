@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { parseISODate, toISODate } from "@/lib/jobSchedule";
+import { dateLocale, useLanguage } from "@/lib/i18n";
 
 type CalendarJob = {
   id: string;
@@ -11,7 +12,6 @@ type CalendarJob = {
   preferred_time?: string;
 };
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MAX_CHIPS_PER_DAY = 2;
 
 function chipColor(status: string) {
@@ -35,6 +35,14 @@ export default function JobCalendar({
   emptyText?: string;
   onDayClick?: (isoDate: string) => void;
 }) {
+  const { t, lang } = useLanguage();
+  const weekdays = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) =>
+        new Date(2024, 0, 7 + i).toLocaleDateString(dateLocale(lang), { weekday: "short" })
+      ),
+    [lang]
+  );
   const [month, setMonth] = useState(() => {
     const upcoming = jobs
       .map((j) => j.scheduled_date)
@@ -73,39 +81,39 @@ export default function JobCalendar({
   return (
     <section className="bg-white border border-slate-300 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold text-[#0B1F44]">{title}</h2>
+        <h2 className="text-lg font-bold text-[#0B1F44]">{t(title)}</h2>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
-            aria-label="Previous month"
+            aria-label={t("Previous month")}
             className="px-2.5 py-1 rounded-lg border border-slate-300 text-sm text-[#0B1F44] hover:border-blue-500"
           >
-            &larr;
+            {t("←")}
           </button>
           <span className="min-w-[9rem] text-center text-sm font-semibold text-[#0B1F44]">
-            {month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+            {month.toLocaleDateString(dateLocale(lang), { month: "long", year: "numeric" })}
           </span>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
-            aria-label="Next month"
+            aria-label={t("Next month")}
             className="px-2.5 py-1 rounded-lg border border-slate-300 text-sm text-[#0B1F44] hover:border-blue-500"
           >
-            &rarr;
+            {t("→")}
           </button>
           <button
             type="button"
             onClick={() => setMonth(firstOfMonth(new Date()))}
             className="ml-1 px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-semibold text-blue-700 hover:border-blue-500"
           >
-            Today
+            {t("Today")}
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold uppercase tracking-wider text-slate-400">
-        {WEEKDAYS.map((d) => (
+        {weekdays.map((d) => (
           <div key={d}>{d}</div>
         ))}
       </div>
@@ -122,7 +130,7 @@ export default function JobCalendar({
               key={key}
               role={clickable ? "button" : undefined}
               tabIndex={clickable ? 0 : undefined}
-              title={clickable ? "Post a job on this day" : undefined}
+              title={clickable ? t("Post a job on this day") : undefined}
               onClick={clickable ? () => onDayClick(key) : undefined}
               onKeyDown={
                 clickable
@@ -167,7 +175,7 @@ export default function JobCalendar({
                 ))}
                 {dayJobs.length > MAX_CHIPS_PER_DAY && (
                   <div className="text-[10px] text-slate-500 px-1">
-                    +{dayJobs.length - MAX_CHIPS_PER_DAY} more
+                    +{dayJobs.length - MAX_CHIPS_PER_DAY}{" "}{t("more")}
                   </div>
                 )}
               </div>
@@ -176,7 +184,7 @@ export default function JobCalendar({
         })}
       </div>
 
-      {jobsByDay.size === 0 && <p className="text-xs text-slate-500">{emptyText}</p>}
+      {jobsByDay.size === 0 && <p className="text-xs text-slate-500">{t(emptyText)}</p>}
     </section>
   );
 }

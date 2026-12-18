@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { useLanguage } from "@/lib/i18n";
 
 export default function SettingsPage() {
+  const { t, lang, setLang } = useLanguage();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [emailNotifications, setEmailNotifications] = useState(true);
@@ -61,15 +63,15 @@ export default function SettingsPage() {
     setSavingPrefs(false);
     setPrefMessage(
       error
-        ? `Could not save preferences: ${error.message}`
-        : "Preferences saved! Auto-Select will use your priority on future repair requests."
+        ? t("Could not save preferences: {error}", { error: error.message })
+        : t("Preferences saved! Auto-Select will use your priority on future repair requests.")
     );
   }
 
   async function handleUpdatePassword(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase || newPassword.length < 6) {
-      setPasswordMessage({ type: "error", text: "Password must be at least 6 characters." });
+      setPasswordMessage({ type: "error", text: t("Password must be at least 6 characters.") });
       return;
     }
 
@@ -83,14 +85,14 @@ export default function SettingsPage() {
       setPasswordMessage({ type: "error", text: error.message });
     } else {
       setNewPassword("");
-      setPasswordMessage({ type: "success", text: "Password updated successfully." });
+      setPasswordMessage({ type: "success", text: t("Password updated successfully.") });
     }
   }
 
   if (loading) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
-        Loading settings...
+        {t("Loading settings...")}
       </div>
     );
   }
@@ -98,11 +100,38 @@ export default function SettingsPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
       <div>
-        <h1 className="text-3xl font-extrabold text-[#0B1F44]">Account Settings</h1>
+        <h1 className="text-3xl font-extrabold text-[#0B1F44]">{t("Account Settings")}</h1>
         <p className="text-sm text-slate-600 mt-1">
-          Customize your Auto-Select matching priorities, notifications, and account security.
+          {t("Customize your Auto-Select matching priorities, notifications, and account security.")}
         </p>
       </div>
+
+      <section className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-3">
+        <h2 className="text-lg font-bold text-[#0B1F44]">{t("Language")}</h2>
+        <p className="text-xs text-slate-600">{t("Choose the language for TradeLink on this device.")}</p>
+        <div className="grid grid-cols-2 gap-3 max-w-sm">
+          {(
+            [
+              ["en", "English"],
+              ["es", "Español"],
+            ] as const
+          ).map(([code, label]) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setLang(code)}
+              aria-pressed={lang === code}
+              className={`rounded-xl border px-4 py-3 text-sm font-bold transition ${
+                lang === code
+                  ? "bg-blue-50 border-blue-700 ring-1 ring-blue-700 text-[#0B1F44]"
+                  : "bg-white border-slate-300 text-slate-600 hover:border-blue-400"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Matching & Notification Preferences */}
       <form
@@ -110,9 +139,9 @@ export default function SettingsPage() {
         className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6"
       >
         <div className="space-y-3">
-          <h2 className="text-lg font-bold text-[#0B1F44]">Auto-Select Priority</h2>
+          <h2 className="text-lg font-bold text-[#0B1F44]">{t("Auto-Select Priority")}</h2>
           <p className="text-xs text-slate-500">
-            When you choose &ldquo;Auto-Select a Pro&rdquo; on a repair request, TradeLink will pick the best available tradesperson based on this priority:
+            {t("When you choose “Auto-Select a Pro” on a repair request, TradeLink will pick the best available tradesperson based on this priority:")}
           </p>
 
           <div className="grid sm:grid-cols-3 gap-3 pt-1">
@@ -143,8 +172,8 @@ export default function SettingsPage() {
                     : "bg-white border-slate-300 hover:border-blue-400"
                 }`}
               >
-                <p className="text-sm font-bold text-[#0B1F44]">{option.title}</p>
-                <p className="text-xs text-slate-600 mt-1">{option.desc}</p>
+                <p className="text-sm font-bold text-[#0B1F44]">{t(option.title)}</p>
+                <p className="text-xs text-slate-600 mt-1">{t(option.desc)}</p>
               </button>
             ))}
           </div>
@@ -152,8 +181,8 @@ export default function SettingsPage() {
 
         <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
           <div>
-            <p className="text-sm font-semibold text-[#0B1F44]">Quote &amp; Message Alerts</p>
-            <p className="text-xs text-slate-500">Receive updates when a pro sends a quote or message</p>
+            <p className="text-sm font-semibold text-[#0B1F44]">{t("Quote & Message Alerts")}</p>
+            <p className="text-xs text-slate-500">{t("Receive updates when a pro sends a quote or message")}</p>
           </div>
           <input
             type="checkbox"
@@ -174,7 +203,7 @@ export default function SettingsPage() {
           disabled={savingPrefs}
           className="bg-[#0B1F44] text-white text-sm font-semibold px-6 py-3 rounded-xl hover:bg-blue-800 transition disabled:opacity-50"
         >
-          {savingPrefs ? "Saving Preferences..." : "Save Preferences"}
+          {savingPrefs ? t("Saving Preferences...") : t("Save Preferences")}
         </button>
       </form>
 
@@ -183,14 +212,14 @@ export default function SettingsPage() {
         onSubmit={handleUpdatePassword}
         className="bg-white border border-slate-300 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4"
       >
-        <h2 className="text-lg font-bold text-[#0B1F44]">Change Password</h2>
+        <h2 className="text-lg font-bold text-[#0B1F44]">{t("Change Password")}</h2>
         <div>
-          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">New Password</label>
+          <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("New Password")}</label>
           <input
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Minimum 6 characters"
+            placeholder={t("Minimum 6 characters")}
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#0B1F44]"
           />
         </div>
@@ -212,7 +241,7 @@ export default function SettingsPage() {
           disabled={updatingPassword}
           className="bg-[#0B1F44] text-white text-sm font-semibold px-6 py-3 rounded-xl hover:bg-blue-800 transition disabled:opacity-50"
         >
-          {updatingPassword ? "Updating..." : "Update Password"}
+          {updatingPassword ? t("Updating...") : t("Update Password")}
         </button>
       </form>
     </div>

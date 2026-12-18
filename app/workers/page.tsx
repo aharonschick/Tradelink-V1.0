@@ -7,6 +7,7 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import JobCalendar from "@/components/JobCalendar";
 import { formatScheduledDate } from "@/lib/jobSchedule";
 import { formatAddress, toAddressMap, type HomeAddress } from "@/lib/address";
+import { useLanguage, type Vars } from "@/lib/i18n";
 
 type TradeRate = {
   trade: string;
@@ -101,16 +102,17 @@ function getUrgencyVisuals(level?: string) {
   };
 }
 
-function formatTimeAgo(isoDate?: string) {
-  if (!isoDate) return "Recently";
+function formatTimeAgo(t: (text: string, vars?: Vars) => string, isoDate?: string) {
+  if (!isoDate) return t("Recently");
   const diffMins = Math.max(1, Math.floor((Date.now() - new Date(isoDate).getTime()) / 60000));
-  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffMins < 60) return t("{n}m ago", { n: diffMins });
   const diffHours = Math.floor(diffMins / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return `${Math.floor(diffHours / 24)}d ago`;
+  if (diffHours < 24) return t("{n}h ago", { n: diffHours });
+  return t("{n}d ago", { n: Math.floor(diffHours / 24) });
 }
 
 export default function WorkersPortalPage() {
+  const { t, lang } = useLanguage();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
@@ -248,7 +250,7 @@ export default function WorkersPortalPage() {
 
   function addTradeRow() {
     const used = new Set(tradeRates.map((tr) => tr.trade));
-    const nextTrade = ALL_TRADES.find((t) => !used.has(t));
+    const nextTrade = ALL_TRADES.find((tradeName) => !used.has(tradeName));
     if (!nextTrade) return;
     setTradeRates([...tradeRates, { trade: nextTrade, hourly_rate: 75 }]);
   }
@@ -281,7 +283,7 @@ export default function WorkersPortalPage() {
       .upload(filePath, file, { upsert: true });
 
     if (error) {
-      throw new Error(`Failed uploading ${prefix} photo: ${error.message}`);
+      throw new Error(`${prefix}: ${error.message}`);
     }
     return filePath;
   }
@@ -310,13 +312,13 @@ export default function WorkersPortalPage() {
 
     const parsedAge = Number(age);
     if (!parsedAge || parsedAge < 18) {
-      setBanner("You must be at least 18 years old.");
+      setBanner(t("You must be at least 18 years old."));
       return;
     }
 
     const uniqueTrades = new Set(tradeRates.map((tr) => tr.trade));
     if (uniqueTrades.size !== tradeRates.length) {
-      setBanner("Please select each trade only once.");
+      setBanner(t("Please select each trade only once."));
       return;
     }
 
@@ -369,16 +371,16 @@ export default function WorkersPortalPage() {
         .single();
 
       if (error) {
-        setBanner(`Error saving pro profile: ${error.message}`);
+        setBanner(t("Error saving pro profile: {error}", { error: error.message }));
       } else if (data) {
         setProfile({ ...data, trade_rates: tradeRates });
         setEditingProfile(false);
         setIdFile(null);
         setSelfieFile(null);
-        setBanner("Pro profile & hourly rates updated!");
+        setBanner(t("Pro profile & hourly rates updated!"));
       }
     } catch (err: unknown) {
-      setBanner(err instanceof Error ? err.message : "Could not upload verification files.");
+      setBanner(err instanceof Error ? t("Upload failed: {error}", { error: err.message }) : t("Could not upload verification files."));
     } finally {
       setSavingProfile(false);
     }
@@ -401,13 +403,13 @@ export default function WorkersPortalPage() {
     setSubmittingBid(false);
 
     if (error) {
-      setBanner(`Could not submit quote: ${error.message}`);
+      setBanner(t("Could not submit quote: {error}", { error: error.message }));
     } else {
       setMyBidJobIds((prev) => new Set(prev).add(jobId));
       setActiveBidJobId(null);
       setBidAmount("");
       setBidNote("");
-      setBanner("Quote submitted! You can now message the homeowner on that job.");
+      setBanner(t("Quote submitted! You can now message the homeowner on that job."));
     }
   }
 
@@ -461,7 +463,7 @@ export default function WorkersPortalPage() {
   if (loading || !profile) {
     return (
       <div className="max-w-5xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
-        Loading TradeLink Pro Portal...
+        {t("Loading TradeLink Pro Portal...")}
       </div>
     );
   }
@@ -472,10 +474,10 @@ export default function WorkersPortalPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-extrabold text-[#0B1F44]">
-              Edit Pro Profile &amp; Rates
+              {t("Edit Pro Profile & Rates")}
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              Update your trades, hourly wages, languages, service area, or verification photos.
+              {t("Update your trades, hourly wages, languages, service area, or verification photos.")}
             </p>
           </div>
           <button
@@ -483,7 +485,7 @@ export default function WorkersPortalPage() {
             onClick={() => setEditingProfile(false)}
             className="text-xs font-semibold text-slate-600 bg-white border border-slate-300 px-3.5 py-2 rounded-xl hover:bg-slate-50"
           >
-            Cancel
+            {t("Cancel")}
           </button>
         </div>
 
@@ -500,7 +502,7 @@ export default function WorkersPortalPage() {
           <div className="grid sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-                Full Legal Name
+                {t("Full Legal Name")}
               </label>
               <input
                 required
@@ -512,7 +514,7 @@ export default function WorkersPortalPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Age (18+)</label>
+              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Age (18+)")}</label>
               <input
                 required
                 type="number"
@@ -527,7 +529,7 @@ export default function WorkersPortalPage() {
 
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">Phone Number</label>
+              <label className="block text-sm font-semibold text-[#0B1F44] mb-1">{t("Phone Number")}</label>
               <input
                 required
                 type="tel"
@@ -539,7 +541,7 @@ export default function WorkersPortalPage() {
 
             <div>
               <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-                Preferred Languages Spoken
+                {t("Preferred Languages Spoken")}
               </label>
               <input
                 required
@@ -554,7 +556,7 @@ export default function WorkersPortalPage() {
           <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-2xl p-4">
             <div className="flex items-center justify-between">
               <label className="block text-sm font-bold text-[#0B1F44]">
-                Your Trades &amp; Hourly Wages
+                {t("Your Trades & Hourly Wages")}
               </label>
               {tradeRates.length < ALL_TRADES.length && (
                 <button
@@ -562,7 +564,7 @@ export default function WorkersPortalPage() {
                   onClick={addTradeRow}
                   className="text-xs font-semibold text-blue-700 hover:underline"
                 >
-                  + Add Another Trade
+                  {t("+ Add Another Trade")}
                 </button>
               )}
             </div>
@@ -576,9 +578,9 @@ export default function WorkersPortalPage() {
                       onChange={(e) => updateTradeRow(index, "trade", e.target.value)}
                       className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-[#0B1F44] bg-white"
                     >
-                      {ALL_TRADES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
+                      {ALL_TRADES.map((tradeName) => (
+                        <option key={tradeName} value={tradeName}>
+                          {t(tradeName)}
                         </option>
                       ))}
                     </select>
@@ -594,7 +596,7 @@ export default function WorkersPortalPage() {
                       onChange={(e) => updateTradeRow(index, "hourly_rate", e.target.value)}
                       className="w-full rounded-xl border border-slate-300 pl-7 pr-8 py-2.5 text-sm text-[#0B1F44] bg-white"
                     />
-                    <span className="absolute right-2.5 top-2.5 text-xs text-slate-400">/hr</span>
+                    <span className="absolute right-2.5 top-2.5 text-xs text-slate-400">{t("/hr")}</span>
                   </div>
 
                   <div className="col-span-1 text-right">
@@ -603,9 +605,9 @@ export default function WorkersPortalPage() {
                         type="button"
                         onClick={() => removeTradeRow(index)}
                         className="text-xs font-bold text-red-600 hover:text-red-800 px-1.5 py-1"
-                        aria-label="Remove trade"
+                        aria-label={t("Remove trade")}
                       >
-                        &times;
+                        {t("×")}
                       </button>
                     )}
                   </div>
@@ -617,7 +619,7 @@ export default function WorkersPortalPage() {
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-                Service Area / Location
+                {t("Service Area / Location")}
               </label>
               <input
                 required
@@ -629,7 +631,7 @@ export default function WorkersPortalPage() {
             </div>
             <div>
               <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-                Years of Experience
+                {t("Years of Experience")}
               </label>
               <input
                 required
@@ -644,13 +646,13 @@ export default function WorkersPortalPage() {
 
           <div className="space-y-4 bg-blue-50/60 border border-blue-200 rounded-2xl p-4 sm:p-5">
             <div>
-              <h2 className="text-sm font-bold text-[#0B1F44]">Replace ID or Profile Picture (Optional)</h2>
+              <h2 className="text-sm font-bold text-[#0B1F44]">{t("Replace ID or Profile Picture (Optional)")}</h2>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="bg-white border border-slate-300 rounded-xl p-3.5 space-y-2">
                 <label className="block text-xs font-bold text-[#0B1F44]">
-                  1. Government ID / Driver&apos;s License
+                  {t("1. Government ID / Driver's License")}
                 </label>
                 <input
                   type="file"
@@ -662,7 +664,7 @@ export default function WorkersPortalPage() {
 
               <div className="bg-white border border-slate-300 rounded-xl p-3.5 space-y-2">
                 <label className="block text-xs font-bold text-[#0B1F44]">
-                  2. Profile Picture (Photo of Yourself)
+                  {t("2. Profile Picture (Photo of Yourself)")}
                 </label>
                 <input
                   type="file"
@@ -676,7 +678,7 @@ export default function WorkersPortalPage() {
 
           <div>
             <label className="block text-sm font-semibold text-[#0B1F44] mb-1">
-              Bio &amp; Specialties
+              {t("Bio & Specialties")}
             </label>
             <textarea
               required
@@ -692,7 +694,7 @@ export default function WorkersPortalPage() {
             disabled={savingProfile}
             className="w-full bg-[#0B1F44] text-white font-semibold py-3.5 rounded-xl hover:bg-blue-800 transition disabled:opacity-60"
           >
-            {savingProfile ? "Saving Changes..." : "Save Profile Changes"}
+            {savingProfile ? t("Saving Changes...") : t("Save Profile Changes")}
           </button>
         </form>
       </div>
@@ -727,7 +729,7 @@ export default function WorkersPortalPage() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider bg-blue-700 px-2.5 py-1 rounded-full">
-                {profile.is_verified ? "Verified TradeLink Pro" : "Pending ID Verification"}
+                {profile.is_verified ? t("Verified TradeLink Pro") : t("Pending ID Verification")}
               </span>
 
               {reviewCount > 0 && (
@@ -743,16 +745,16 @@ export default function WorkersPortalPage() {
               )}
 
               <span className="text-xs text-blue-200">
-                {profile.service_area} &bull; {profile.years_experience} yrs exp
-                {profile.age ? ` • Age ${profile.age}` : ""}
+                {profile.service_area}{" "}{t("•")}{" "}{profile.years_experience}{" "}{t("yrs exp")}
+                {profile.age ? ` • ${t("Age {age}", { age: profile.age })}` : ""}
               </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-extrabold">{profile.full_name}</h1>
 
             <p className="text-xs text-blue-100">
-              {profile.phone && <>Phone: {profile.phone} &bull; </>}
-              {profile.languages && <>Languages: {profile.languages}</>}
+              {profile.phone && <>{t("Phone:")}{" "}{profile.phone}{" "}{t("•")}{" "}</>}
+              {profile.languages && <>{t("Languages:")}{" "}{profile.languages}</>}
             </p>
 
             <div className="flex flex-wrap gap-2 pt-1">
@@ -761,7 +763,7 @@ export default function WorkersPortalPage() {
                   key={tr.trade}
                   className="bg-white/10 border border-white/20 text-white text-xs font-semibold px-3 py-1.5 rounded-xl"
                 >
-                  {tr.trade}: <span className="text-blue-200">${tr.hourly_rate}/hr</span>
+                  {t(tr.trade)}: <span className="text-blue-200">${tr.hourly_rate}{t("/hr")}</span>
                 </span>
               ))}
             </div>
@@ -774,13 +776,13 @@ export default function WorkersPortalPage() {
             onClick={() => setEditingProfile(true)}
             className="bg-white text-[#0B1F44] text-xs font-semibold px-4 py-2.5 rounded-xl hover:bg-blue-50 transition"
           >
-            Edit Profile &amp; Rates
+            {t("Edit Profile & Rates")}
           </button>
           <Link
             href={`/workers/${profile.id}`}
             className="bg-blue-800/80 border border-white/20 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-700 transition text-center"
           >
-            View Public Page &amp; Reviews
+            {t("View Public Page & Reviews")}
           </Link>
         </div>
       </section>
@@ -796,30 +798,30 @@ export default function WorkersPortalPage() {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold text-[#0B1F44]">
-              Your Assigned &amp; Available Jobs ({jobs.length})
+              {t("Your Assigned & Available Jobs ({count})", { count: jobs.length })}
             </h2>
-            <p className="text-sm text-slate-500">Review urgency, timing, property details, and job scopes</p>
+            <p className="text-sm text-slate-500">{t("Review urgency, timing, property details, and job scopes")}</p>
           </div>
           <button
             type="button"
             onClick={() => setShowCalendar((v) => !v)}
             className="text-sm font-semibold text-blue-700 hover:underline"
           >
-            {showCalendar ? "Hide calendar" : "View my schedule"}
+            {showCalendar ? t("Hide calendar") : t("View my schedule")}
           </button>
         </div>
 
         {showCalendar && (
           <JobCalendar
             jobs={jobs.filter((j) => j.assigned_worker_id === userId)}
-            title="Your Schedule"
+            title={t("Your Schedule")}
             emptyText="Jobs you're assigned to will appear here on their scheduled date."
           />
         )}
 
         {jobs.length === 0 ? (
           <div className="bg-white border border-slate-300 rounded-2xl p-8 text-center text-sm text-slate-500">
-            No open repair requests right now. Check back soon!
+            {t("No open repair requests right now. Check back soon!")}
           </div>
         ) : (
           <div className="space-y-5">
@@ -843,25 +845,25 @@ export default function WorkersPortalPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="bg-[#0B1F44] text-white text-xs font-bold px-3 py-1 rounded-lg">
-                        {job.trade}
+                        {t(job.trade)}
                       </span>
 
                       <span
                         className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase px-2.5 py-1 rounded-lg border ${urg.badge}`}
                       >
                         <span className={`w-2 h-2 rounded-full ${urg.dot}`} />
-                        {urg.label}
+                        {t(urg.label)}
                       </span>
 
                       {isAssignedToMe && (
                         <span className="bg-emerald-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
-                          Assigned to You
+                          {t("Assigned to You")}
                         </span>
                       )}
                     </div>
 
                     <span className="text-xs font-medium text-slate-400">
-                      Posted {formatTimeAgo(job.created_at)}
+                      {t("Posted")}{" "}{formatTimeAgo(t, job.created_at)}
                     </span>
                   </div>
 
@@ -877,7 +879,7 @@ export default function WorkersPortalPage() {
 
                   {jobAddresses[job.id] && (
                     <p className="text-xs text-slate-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
-                      <span className="font-semibold text-emerald-800">Job address:</span>{" "}
+                      <span className="font-semibold text-emerald-800">{t("Job address:")}</span>{" "}
                       {formatAddress(jobAddresses[job.id])}
                     </p>
                   )}
@@ -886,7 +888,7 @@ export default function WorkersPortalPage() {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F3F2EE]/80 border border-slate-200/80 rounded-xl p-3.5 text-xs">
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Location
+                        {t("Location")}
                       </p>
                       <p className="font-bold text-[#0B1F44] truncate mt-0.5">
                         {job.service_area}
@@ -894,27 +896,27 @@ export default function WorkersPortalPage() {
                     </div>
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Scheduled
+                        {t("Scheduled")}
                       </p>
                       <p className="font-bold text-[#0B1F44] truncate mt-0.5">
-                        {formatScheduledDate(job.scheduled_date)}
+                        {formatScheduledDate(job.scheduled_date, lang)}
                       </p>
-                      <p className="text-[11px] text-slate-500 truncate">{job.preferred_time || "Flexible"}</p>
+                      <p className="text-[11px] text-slate-500 truncate">{t(job.preferred_time || "Flexible")}</p>
                     </div>
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Property
+                        {t("Property")}
                       </p>
                       <p className="font-semibold text-slate-700 truncate mt-0.5">
-                        {job.property_type || "Apartment / Condo"}
+                        {t(job.property_type || "Apartment / Condo")}
                       </p>
                     </div>
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Materials
+                        {t("Materials")}
                       </p>
                       <p className="font-semibold text-slate-700 truncate mt-0.5">
-                        {job.materials_provided || "Pro supplies parts"}
+                        {t(job.materials_provided || "Pro supplies parts")}
                       </p>
                     </div>
                   </div>
@@ -922,7 +924,7 @@ export default function WorkersPortalPage() {
                   {/* Bottom Action Footer */}
                   <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium text-slate-500 capitalize">
-                      Mode: {(job.match_mode || "bidding").replace("_", " ")}
+                      {t("Mode:")}{" "}{t((job.match_mode || "bidding").replace("_", " "))}
                     </span>
 
                     <div className="flex items-center gap-2">
@@ -932,17 +934,17 @@ export default function WorkersPortalPage() {
                           onClick={() => toggleMessages(job.id)}
                           className="text-xs font-semibold text-blue-700 hover:text-[#0B1F44] bg-white border border-slate-300 px-3.5 py-1.5 rounded-xl transition"
                         >
-                          {isChatOpen ? "Hide Messages" : "Message Homeowner"}
+                          {isChatOpen ? t("Hide Messages") : t("Message Homeowner")}
                         </button>
                       )}
 
                       {isAssignedToMe ? (
                         <span className="text-xs font-semibold bg-emerald-600 text-white px-3.5 py-1.5 rounded-xl">
-                          Hired
+                          {t("Hired")}
                         </span>
                       ) : alreadyBid ? (
                         <span className="text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl">
-                          Quote Submitted
+                          {t("Quote Submitted")}
                         </span>
                       ) : (
                         <button
@@ -952,7 +954,7 @@ export default function WorkersPortalPage() {
                           }
                           className="bg-[#0B1F44] text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800 transition"
                         >
-                          {activeBidJobId === job.id ? "Cancel" : "Send Quote"}
+                          {activeBidJobId === job.id ? t("Cancel") : t("Send Quote")}
                         </button>
                       )}
                     </div>
@@ -965,7 +967,7 @@ export default function WorkersPortalPage() {
                     >
                       <div>
                         <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                          Estimated Quote ($)
+                          {t("Estimated Quote ($)")}
                         </label>
                         <input
                           required
@@ -979,14 +981,14 @@ export default function WorkersPortalPage() {
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-[#0B1F44] mb-1">
-                          Message &amp; Availability
+                          {t("Message & Availability")}
                         </label>
                         <textarea
                           required
                           rows={2}
                           value={bidNote}
                           onChange={(e) => setBidNote(e.target.value)}
-                          placeholder="Include when you can arrive and what your quote covers..."
+                          placeholder={t("Include when you can arrive and what your quote covers...")}
                           className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                         />
                       </div>
@@ -995,7 +997,7 @@ export default function WorkersPortalPage() {
                         disabled={submittingBid}
                         className="bg-blue-700 text-white text-xs font-semibold px-5 py-2.5 rounded-lg hover:bg-blue-800"
                       >
-                        {submittingBid ? "Sending..." : "Submit Quote"}
+                        {submittingBid ? t("Sending...") : t("Submit Quote")}
                       </button>
                     </form>
                   )}
@@ -1003,12 +1005,12 @@ export default function WorkersPortalPage() {
                   {isChatOpen && (
                     <div className="bg-slate-50 border border-slate-300 rounded-2xl p-4 space-y-3">
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Job Messages
+                        {t("Job Messages")}
                       </p>
 
                       {thread.length === 0 ? (
                         <p className="text-xs text-slate-500 py-2">
-                          No messages yet. Introduce yourself or confirm arrival timing!
+                          {t("No messages yet. Introduce yourself or confirm arrival timing!")}
                         </p>
                       ) : (
                         <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
@@ -1047,7 +1049,7 @@ export default function WorkersPortalPage() {
                               [job.id]: e.target.value,
                             }))
                           }
-                          placeholder="Write a message to the homeowner..."
+                          placeholder={t("Write a message to the homeowner...")}
                           className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-[#0B1F44]"
                         />
                         <button
@@ -1055,7 +1057,7 @@ export default function WorkersPortalPage() {
                           disabled={sendingMsg}
                           className="bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-blue-800"
                         >
-                          Send
+                          {t("Send")}
                         </button>
                       </form>
                     </div>

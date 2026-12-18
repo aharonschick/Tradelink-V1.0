@@ -55,6 +55,7 @@ export async function POST(request: Request) {
   }
 
   const messages = parseMessages((body as { messages?: unknown })?.messages);
+  const spanish = (body as { lang?: unknown })?.lang === "es";
   if (!messages) {
     return NextResponse.json(
       { error: `Messages must be 1-${MAX_MESSAGE_LENGTH} characters, up to ${MAX_MESSAGES} per conversation.` },
@@ -73,7 +74,10 @@ export async function POST(request: Request) {
         model: process.env.OPENAI_MODEL || "gpt-4o-mini",
         max_tokens: 500,
         user: userId,
-        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
+        messages: [
+          { role: "system", content: spanish ? `${SYSTEM_PROMPT}\nAlways reply in Spanish.` : SYSTEM_PROMPT },
+          ...messages,
+        ],
       }),
     });
 
