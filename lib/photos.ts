@@ -11,13 +11,36 @@ export function photoProblem(file: File): string | null {
   return null;
 }
 
+const MAX_PHOTO_SIDE = 2000;
+
+/** Redraws the photo as a JPEG so camera metadata (including GPS location) is never uploaded. */
+async function reencodePhoto(file: File): Promise<Blob | null> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  } catch {
+    return null;
+  }
+}
+
 async function uploadPhoto(folder: string, file: File): Promise<{ path?: string; error?: string }> {
   if (!supabase) return { error: "Supabase is not configured." };
-  const ext = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-  const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+  const photo = await reencodePhoto(file);
+  if (!photo) return { error: "This photo format isn't supported. Try a JPG or PNG." };
+  const path = `${folder}/${crypto.randomUUID()}.jpg`;
   const { error } = await supabase.storage
     .from(JOB_PHOTOS_BUCKET)
-    .upload(path, file, { contentType: file.type });
+    .upload(path, photo, { contentType: "image/jpeg" });
   return error ? { error: error.message } : { path };
 }
 
