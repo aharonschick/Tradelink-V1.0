@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import BobChat from "@/components/BobChat";
+import NotificationBell from "@/components/NotificationBell";
 import { useLanguage } from "@/lib/i18n";
 
 export default function LayoutShell({
@@ -116,6 +117,7 @@ export default function LayoutShell({
             />
           </Link>
 
+          <div className="flex items-center gap-2">
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-2 text-sm font-medium">
             {isPro ? (
@@ -219,6 +221,8 @@ export default function LayoutShell({
             )}
           </nav>
 
+          {isLoggedIn && <NotificationBell isPro={isPro} />}
+
           {/* Mobile Menu Button */}
           <button
             type="button"
@@ -256,6 +260,7 @@ export default function LayoutShell({
               </svg>
             )}
           </button>
+          </div>
         </div>
 
         {/* Mobile Dropdown Navigation */}

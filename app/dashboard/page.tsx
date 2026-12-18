@@ -306,6 +306,22 @@ export default function DashboardPage() {
     };
   }, [router]);
 
+  useEffect(() => {
+    function openJobFromHash() {
+      const match = window.location.hash.match(/^#job-(.+)$/);
+      if (!match) return;
+      const jobId = match[1];
+      toggleExpanded(jobId, true);
+      window.setTimeout(() => {
+        document.getElementById(`job-${jobId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 50);
+    }
+    if (!jobsLoading && jobs.length > 0) openJobFromHash();
+    window.addEventListener("hashchange", openJobFromHash);
+    return () => window.removeEventListener("hashchange", openJobFromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobs.length, jobsLoading]);
+
   function toggleExpanded(jobId: string, open?: boolean) {
     setExpandedJobIds((prev) => {
       const next = new Set(prev);
