@@ -658,9 +658,11 @@ begin
   if (new.title, new.description, new.trade, new.service_area, new.scheduled_date, new.preferred_time)
      is distinct from
      (old.title, old.description, old.trade, old.service_area, old.scheduled_date, old.preferred_time) then
+    -- Other bidders can only see the job while it is still open.
     for bidder in
       select distinct jb.worker_id from public.job_bids jb
       where jb.job_id = new.id
+        and new.status = 'open'
         and jb.worker_id is distinct from new.assigned_worker_id
         and jb.worker_id is distinct from old.assigned_worker_id
     loop
