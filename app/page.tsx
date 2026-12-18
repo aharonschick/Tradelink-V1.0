@@ -7,6 +7,7 @@ import { DEMO_JOBS, DEMO_WORKERS } from "@/lib/demoData";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { formatScheduledDate } from "@/lib/jobSchedule";
 import type { Vars } from "@/lib/i18n";
+import JobPhotos from "@/components/JobPhotos";
 import { useLanguage } from "@/lib/i18n";
 
 type TradeRate = {
@@ -54,6 +55,7 @@ type JobRow = {
   property_type?: string;
   materials_provided?: string;
   description: string;
+  photos?: string[] | null;
   match_mode: string;
   status: string;
   assigned_worker_id?: string | null;
@@ -510,6 +512,11 @@ export default function HomePage() {
                         <p className="text-sm text-slate-600 mt-1.5 whitespace-pre-line line-clamp-3">
                           {job.description}
                         </p>
+                        {job.photos && job.photos.length > 0 && (
+                          <div className="mt-3">
+                            <JobPhotos paths={job.photos} size="sm" />
+                          </div>
+                        )}
                       </div>
 
                       {/* 2x2 Visual Spec Grid */}
