@@ -358,9 +358,12 @@ export default function DashboardPage() {
 
     const job = jobs.find((j) => j.id === jobId);
     const currentWorkerId = job?.assigned_worker_id || null;
-    const modeChanged = editForm.match_mode !== (job?.match_mode || "bidding");
+    const editsMatching = job?.status !== "completed";
+    const modeChanged = editsMatching && editForm.match_mode !== (job?.match_mode || "bidding");
     let nextWorkerId = currentWorkerId;
-    if (editForm.match_mode === "search_workers") {
+    if (!editsMatching) {
+      // Matching can't change once a job is done.
+    } else if (editForm.match_mode === "search_workers") {
       if (!editForm.worker_id) {
         setSavingEdit(false);
         setStatusBanner(t("Pick a pro for this job, or choose another way to find one."));
@@ -384,7 +387,7 @@ export default function DashboardPage() {
 
     const updates = {
       ...assignment,
-      match_mode: editForm.match_mode,
+      ...(editsMatching ? { match_mode: editForm.match_mode } : {}),
       title: editForm.title.trim(),
       trade: editForm.trade,
       service_area: editForm.service_area.trim(),
